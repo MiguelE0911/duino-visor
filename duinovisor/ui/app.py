@@ -32,7 +32,7 @@ from duinovisor.dominio.secuencias import SecuenciaLocal
 from duinovisor.hardware.enlace import Enlace
 from duinovisor.hardware.simulador import ArduinoSimulado
 from duinovisor.ui import tema as T
-from duinovisor.ui.constantes import NOMBRE_LUZ, ORDEN_SEMAFORO, POLL_MS
+from duinovisor.ui.constantes import AVISO_SENSOR_S, NOMBRE_LUZ, ORDEN_SEMAFORO, POLL_MS
 from duinovisor.ui.controladores.archivos import ArchivosMixin
 from duinovisor.ui.controladores.conexion import ConexionMixin
 from duinovisor.ui.controladores.envio import EnvioMixin
@@ -89,7 +89,8 @@ class App(CabeceraMixin, LucesMixin, ClimaMixin, TerminalVistaMixin, DetallesMix
         self._construido = False
         self._ventana_ajustes = None
         self._bloqueo_editor = None
-        self.subiendo = False                        # hay una subida de sketch en curso
+        self.subiendo = False
+        self._aviso_sensor = None         # cuándo se avisó del último DATA ERR (None = sensor bien)                        # hay una subida de sketch en curso
         self._proceso = None
         self._puertos_info: list = []                # lo que muestra la lista de puertos de «Terminal»
 
@@ -287,6 +288,9 @@ class App(CabeceraMixin, LucesMixin, ClimaMixin, TerminalVistaMixin, DetallesMix
     def _recibir(self, linea: str):
         m = interpretar(linea)
         if m.tipo == "DATA":
+            if self._aviso_sensor is not None:
+                self._aviso_sensor = None
+                self.log("← El sensor volvió a responder.", "info")
             self.v_temp.set(f"{m.temperatura:.1f}")
             self.v_hum.set(f"{m.humedad:.0f} %")
             self.grafica.agregar(m.temperatura, m.humedad)
@@ -302,7 +306,11 @@ class App(CabeceraMixin, LucesMixin, ClimaMixin, TerminalVistaMixin, DetallesMix
             self._ultima = None
             self._pintar_clima()
             self._registrar(None, None)
-            self.log("← DATA ERR (el sensor no responde: revisa el cable y la resistencia pull-up)", "err")
+            ahora = time.monotonic()      # el DHT11 sin conectar falla cada 2 s: se avisa una vez por minuto
+            if self._aviso_sensor is None or ahora - self._aviso_sensor >= AVISO_SENSOR_S:
+                self._aviso_sensor = ahora
+                self.log("← DATA ERR (el sensor no responde: revisa el cable y la resistencia pull-up). "
+                         "Se repite cada 2 s; este aviso solo sale una vez por minuto.", "err")
         elif m.tipo in ("OK", "ERR"):
             self.log("← " + linea, "rx" if m.tipo == "OK" else "err")
             if self.paso_actual is not None:

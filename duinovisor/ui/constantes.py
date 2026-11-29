@@ -5,6 +5,7 @@ from duinovisor.dominio.secuencias import SECUENCIAS as _TABLA_SEQ
 
 SIN_RESPUESTA_MS = 1500
 POLL_MS = 50
+AVISO_SENSOR_S = 60        # el aviso «el sensor no responde» sale como mucho una vez por minuto
 MAX_LECTURAS_CSV = 100_000
 MODOS = [("OFF", "Apagada"), ("ON", "Encendida"), ("BLINK", "Parpadea"), ("FADE", "Respira")]
 SECUENCIAS = [(n, NOMBRES_SEQ[n]) for n in _TABLA_SEQ]

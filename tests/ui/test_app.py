@@ -406,6 +406,24 @@ def test_comando_manual_con_simbolos_raros_da_un_aviso_claro(gui):
     assert not any(x.startswith("\u2192") for x in lineas)         # ni siquiera se intentó enviar
 
 
+def test_data_err_avisa_una_vez_por_minuto_y_dice_cuando_vuelve(gui, monkeypatch):
+    from duinovisor.ui import app as modulo_app
+    lineas = espiar_log(gui)
+    reloj = [1000.0]
+    monkeypatch.setattr(modulo_app.time, "monotonic", lambda: reloj[0])
+    for _ in range(5):
+        gui._recibir("DATA ERR")
+        reloj[0] += 2
+    assert sum("DATA ERR" in x for x in lineas) == 1
+    reloj[0] += 60
+    gui._recibir("DATA ERR")
+    assert sum("DATA ERR" in x for x in lineas) == 2
+    gui._recibir("DATA T=24.0 H=50.0")
+    assert any("volvió a responder" in x for x in lineas)
+    gui._recibir("DATA ERR")                                  # un fallo nuevo vuelve a avisar enseguida
+    assert sum("DATA ERR" in x for x in lineas) == 3
+
+
 def test_el_registro_se_ve_tambien_en_la_terminal(gui):
     gui.log("hola terminal", "info")
     assert ("hola terminal", "info") in gui._lineas_log
