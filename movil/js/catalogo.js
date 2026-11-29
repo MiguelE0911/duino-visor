@@ -46,6 +46,11 @@ export const NOMBRES_SEQ = { VIAL: "Semáforo vial", FANTASTICO: "Auto fantásti
 // (2026-11-28). El escritorio, por USB, sigue ofreciendo todo el rango.
 export const VELOCIDADES_MOVIL = [[25, "Muy lenta"], [50, "Lenta"], [100, "Normal"]];
 
+// Cada cuánto mide el sensor (ms), a elegir desde el celular. El protocolo admite desde MIN_DHT_MS (1 s), pero
+// el celular no baja de 2 s: cada lectura del DHT11 frena las interrupciones unos ms y manda un mensaje más por
+// Bluetooth, y el del 101 es delicado (2026-11-28). El escritorio ofrece también 1 s.
+export const PERIODOS_MOVIL = [[2000, "2 s"], [5000, "5 s"], [10000, "10 s"], [30000, "30 s"], [60000, "1 min"]];
+
 // Semáforo térmico: qué LED se enciende en cada zona (0 fresco, 1 templado, 2 calor).
 export const HISTERESIS_TERMO = 1.0;
 export const LUZ_DE_ZONA = [
@@ -53,6 +58,7 @@ export const LUZ_DE_ZONA = [
   { color: "Y", modo: "ON", brillo: 255 },
   { color: "R", modo: "BLINK", brillo: 255, on_ms: 250, off_ms: 250 },
 ];
+export const NOMBRES_ZONA = ["Fresco", "Templado", "Calor"];   // uno por zona de LUZ_DE_ZONA
 
 // Lo que se elige en la pantalla en vez de milisegundos (igual que ui/constantes.py del escritorio).
 export const RITMOS = {

@@ -89,6 +89,13 @@ node --test                     # pruebas de la app (Node 18 o más nuevo)
   el ritmo. Abajo, «Todas a la vez»: encender o apagar todas y las animaciones con su velocidad (muy lenta,
   lenta o normal: desde el celular no se aceleran, porque el Bluetooth del 101 se trababa), pausa y
   detener. Cada cambio se envía al momento; si tocas rápido, en la fila solo queda el último cambio de cada luz.
+- **Clima:** termómetro y gota que se llena, gráfica de las últimas 60 lecturas y cada cuánto mide el sensor
+  (2 s a 1 min; desde el celular no se baja de 2 s para no cargar el Bluetooth). También el **semáforo según la
+  temperatura** (interruptor y umbrales con botones − y +; lo decide la placa), **avisos** por temperatura o
+  humedad máximas (franja roja y vibración, con la app abierta) y **Descargar lecturas (CSV)**, con el mismo
+  formato que el escritorio. El celular recuerda el semáforo y los avisos.
+- `STATUS` no dice si el semáforo térmico está activo ni cada cuánto mide el sensor: la app recuerda lo último
+  que envió y lo comprueba con las luces que devuelve `STATUS`, y deduce la frecuencia del tiempo entre lecturas.
 - **Probar un enlace malo sin placa:** `?pausa=30&perdida=0.1` en la dirección hace que la placa de
   demostración entregue un trozo cada 30 ms y pierda el 10 %. «Mostrar detalles» cuenta los mensajes perdidos y
   «Copiar registro» copia todo lo enviado y recibido, con su tiempo, para revisar un problema.
@@ -276,7 +283,7 @@ secuencia en marcha, la app envía `SEQ OFF` antes. El semáforo térmico, en ca
 pip install -e ".[pruebas]"
 python -m pytest -q             # 180 pruebas
 ruff check duinovisor tests     # lint (reglas fijadas en pyproject.toml)
-cd movil && node --test         # 44 pruebas de la app del celular
+cd movil && node --test         # 61 pruebas de la app del celular
 ```
 
 Las pruebas de comportamiento del sketch (`tests/firmware/test_sketch.py`) compilan el `.ino` con **g++** contra un

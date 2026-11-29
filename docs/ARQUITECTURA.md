@@ -123,6 +123,8 @@ contrato: `tests/firmware/` comprueba que sus tablas y su placa simulada coincid
 app.js ──► envio.js ──► protocolo.js ──► catalogo.js
    │                         ▲
    ├──► vistas/luces.js ──► luces.js         (pantalla Luces y qué cambia cada gesto)
+   ├──► vistas/clima.js ──► clima.js         (pantalla Clima: avisos, frecuencia, zona, gráfica, CSV)
+   ├──► preferencias.js                      (lo que se recuerda en el celular)
    ├──► transporte.js ──► lineas.js          (Bluetooth: el único módulo que lo toca)
    └──► simulador.js  ──► automatismos.js    (modo demo, con la misma interfaz que transporte.js)
 ```
@@ -138,7 +140,11 @@ app.js ──► envio.js ──► protocolo.js ──► catalogo.js
 | `simulador.js` | `PlacaSimulada` (responde como el sketch) y `TransporteDemo` | No |
 | `transporte.js` | Web Bluetooth: elegir la placa, notificaciones, escribir en trozos, reconectar con esperas crecientes | Sí |
 | `vistas/luces.js` | Crea y pinta la pantalla Luces: tarjeta por LED (interruptor, modo, brillo, ritmo) y «Todas a la vez» (encender/apagar, animaciones, velocidad de `VELOCIDADES_MOVIL`, sin acelerar; pausa) | Sí |
-| `app.js` | Conexión, estado de la placa, acciones de Luces, clima, detalles y órdenes a mano | Sí |
+| `clima.js` | `Alarma` (espejo de `dominio/alarmas.py`), frecuencia deducida de las lecturas (`periodoEstimado`), zona del semáforo térmico según `STATUS` (`zonaDeLeds`), puntos de la gráfica y contorno de la gota (espejo de `grafica.py` e `indicadores.py`) y CSV (mismo formato que `exportar.py`) | No |
+| `preferencias.js` | Semáforo térmico y avisos en `localStorage`; como `almacenamiento/preferencias.py`, solo acepta valores del tipo por defecto y nunca lanza | No (el almacén se pasa) |
+| `vistas/comunes.js` | Crear elementos y SVG, segmentados, interruptores y botones − / + | Sí |
+| `vistas/clima.js` | Crea y pinta la pantalla Clima: termómetro y gota (SVG), gráfica, frecuencia (`PERIODOS_MOVIL`), semáforo, avisos y CSV | Sí |
+| `app.js` | Conexión, estado de la placa, acciones de Luces y Clima, avisos, detalles y órdenes a mano | Sí |
 
 - **Transporte intercambiable:** `TransporteBle` y `TransporteDemo` tienen la misma interfaz (`conectar`,
   `escribir`, `desconectar`, `alLinea`, `alEstado`). Para una app nativa bastaría otro transporte.
@@ -149,6 +155,14 @@ app.js ──► envio.js ──► protocolo.js ──► catalogo.js
   «Enviando…» y lo pedido; con el `OK` pasa a confirmado y luego se relee `STATUS`, porque una orden de LED
   corta la animación y el semáforo térmico y cambia las demás luces. Si falla, avisa y vuelve a lo que diga la
   placa. El interruptor recupera la última configuración encendida de esa luz.
+- **Clima sin protocolo nuevo:** `STATUS` no dice si `TERMO` está activo ni el periodo de `DHT`. La app recuerda
+  lo último que envió (preferencias) y lo contrasta con `STATUS`: si las luces no son las de una zona
+  (`zonaDeLeds` da `null`), o están todas apagadas después de una lectura, alguien lo apagó. Tras la primera
+  lectura de una conexión pide un `STATUS` para confirmarlo. Con cada `DATA` calcula la zona igual que la placa
+  (`zonaTermo`), así Luces la muestra sin preguntar. Una orden `LED` o `SEQ <nombre>` confirmada lo da por
+  apagado, como hace el sketch. El periodo sale de la mediana de los últimos intervalos entre lecturas (hacen
+  falta 4; se ignoran las ráfagas de menos de 0,5 s tras un congelamiento y una lectura perdida no lo mueve).
+  El historial de lecturas (hasta 100 000) se conserva al reconectar, con un hueco en la gráfica.
 - **Enlace con pérdidas:** la radio del 101 descarta en silencio las notificaciones que no caben, y una línea
   puede llegar cortada o pegada a otra. Por eso: el sketch manda un trozo por intervalo de conexión; `envio.js`
   reemplaza en la fila las órdenes con la misma `clave` (una por luz, `SEQ`, `STATUS`) y espera 1,5 s con un

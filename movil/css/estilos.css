@@ -10,6 +10,8 @@
   --ok: #2f9e44;
   --aviso: #e8890c;
   --error: #d6336c;
+  --temperatura: #e5533d;
+  --humedad: #0ea5b7;
   --sombra: 0 1px 2px rgb(16 24 40 / 6%), 0 4px 12px rgb(16 24 40 / 6%);
   --radio: 16px;
   color-scheme: light;
@@ -26,6 +28,8 @@
     --ok: #51cf66;
     --aviso: #ffa94d;
     --error: #f06595;
+    --temperatura: #f06a55;
+    --humedad: #22c3d6;
     --sombra: 0 1px 2px rgb(0 0 0 / 40%);
     color-scheme: dark;
   }
@@ -205,11 +209,57 @@ input[type="range"]:focus-visible { outline: 3px solid var(--acento); outline-of
 .extremos { display: flex; justify-content: space-between; font-size: .85rem; color: var(--texto-suave); margin-top: -6px; }
 
 /* ---------- clima ---------- */
+.vista-clima { display: flex; flex-direction: column; gap: 16px; }
 .clima { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.medida { display: flex; flex-direction: column; gap: 4px; }
+.medida { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 16px 12px; text-align: center; }
 .medida .etiqueta { color: var(--texto-suave); font-weight: 600; }
-.medida .valor { font-size: 2.6rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; }
-.medida small { font-size: 1.1rem; margin-left: 2px; color: var(--texto-suave); }
+.medida .valor { font-size: 2.2rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.medida small { font-size: 1rem; margin-left: 2px; color: var(--texto-suave); }
+.medida-pie { min-height: 1.3em; }
+.medida.alarma { border-color: var(--error); box-shadow: 0 0 0 2px color-mix(in srgb, var(--error) 40%, transparent); }
+.medida.alarma .valor { color: var(--error); }
+
+.termometro, .gota { width: 100%; max-width: 120px; height: 140px; }
+.termometro .pista { stroke: var(--borde); }
+.termometro .pista-relleno { fill: var(--borde); }
+.termometro .marca { stroke: var(--texto-suave); stroke-width: 1; }
+.escala { fill: var(--texto-suave); font-size: 10px; font-family: inherit; }
+.mercurio, .mercurio-bulbo { fill: var(--temperatura); }
+.mercurio-bulbo.vacio { fill: color-mix(in srgb, var(--temperatura) 30%, var(--borde)); }
+.mercurio, .agua { transform-box: fill-box; transform-origin: bottom; transform: scaleY(0); transition: transform .6s ease-out; }
+.gota-fondo { fill: var(--fondo); }
+.agua { fill: color-mix(in srgb, var(--humedad) 80%, var(--superficie)); }
+.gota-borde { fill: none; stroke: var(--humedad); stroke-width: 2.5; }
+
+.bloque { display: flex; flex-direction: column; gap: 12px; }
+.bloque h3 { margin: 0; font-size: 1.15rem; }
+.bloque-cabecera { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+.leyenda { display: flex; gap: 12px; font-size: .85rem; color: var(--texto-suave); }
+.leyenda span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; }
+.leyenda-t::before { background: var(--acento); }
+.leyenda-h::before { background: var(--humedad); }
+.grafica { width: 100%; height: auto; display: block; }
+.grafica .eje { stroke: var(--borde); stroke-width: 1; }
+.grafica .rejilla { stroke: var(--borde); stroke-width: 1; stroke-dasharray: 2 4; }
+.grafica .area-t { fill: color-mix(in srgb, var(--acento) 14%, transparent); }
+.grafica .linea-t { fill: none; stroke: var(--acento); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.grafica .linea-h { fill: none; stroke: var(--humedad); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.grafica .punto-t { fill: var(--acento); }
+.grafica .punto-h { fill: var(--humedad); }
+
+.fila-interruptor { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-weight: 600; min-height: 48px; }
+.fila-pasos { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.pasos-titulo { color: var(--texto-suave); font-weight: 600; }
+.pasos { display: flex; align-items: center; gap: 4px; flex: none; padding: 4px; border-radius: 12px; background: var(--fondo); border: 1px solid var(--borde); }
+.pasos-boton {
+  width: 48px; height: 44px; border: 0; border-radius: 9px; background: var(--superficie); color: var(--acento);
+  font: inherit; font-size: 1.5rem; font-weight: 700; line-height: 1; cursor: pointer; box-shadow: var(--sombra);
+  -webkit-tap-highlight-color: transparent;
+}
+.pasos-boton:active { transform: scale(.95); }
+.pasos-boton:disabled { opacity: .35; cursor: default; transform: none; box-shadow: none; }
+.pasos-boton:focus-visible { outline: 3px solid var(--acento); outline-offset: 2px; }
+.pasos-valor { min-width: 4.2em; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
 
 /* ---------- detalles ---------- */
 .detalles { margin-top: 24px; }
@@ -268,6 +318,11 @@ code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-siz
   animation: girar .9s linear infinite;
 }
 @keyframes girar { to { transform: rotate(1turn); } }
+.aviso-alarma { background: color-mix(in srgb, var(--error) 20%, var(--superficie)); }
+.icono-alarma {
+  flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%;
+  background: var(--error); color: #fff; font-weight: 800;
+}
 
 .mensaje {
   position: fixed; left: 16px; right: 16px; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 10;

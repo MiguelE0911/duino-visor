@@ -1,12 +1,17 @@
 // Arranque y pantalla de la app del celular. Une el transporte (Bluetooth o demo), el envío con confirmación
 // y lo que se muestra. La lógica que no necesita la pantalla está en los otros módulos, con sus pruebas.
-import { LEDS, NOMBRES_SEQ, ledPorId } from "./catalogo.js";
-import { SecuenciaLocal } from "./automatismos.js";
+import { LEDS, NOMBRES_SEQ, NOMBRES_ZONA, ledPorId } from "./catalogo.js";
+import { SecuenciaLocal, ledsDeZona, zonaTermo } from "./automatismos.js";
+import { Alarma, MAX_EN_GRAFICA, MAX_LECTURAS, csvLecturas, nombreCsv, periodoEstimado, zonaDeLeds } from "./clima.js";
 import { Envio } from "./envio.js";
 import { apagar, encender, estaEncendida, mismaLuz, ordenesTodas, trasOrdenSeq } from "./luces.js";
-import { brilloEn, comandoLed, comandoSeq, interpretar, ledConfig, leerStatus, lineaValida } from "./protocolo.js";
+import { POR_DEFECTO, cargar as cargarPrefs, guardar as guardarPrefsEn } from "./preferencias.js";
+import {
+  brilloEn, comandoDht, comandoLed, comandoSeq, comandoTermo, interpretar, ledConfig, leerStatus, lineaValida,
+} from "./protocolo.js";
 import { TransporteDemo } from "./simulador.js";
 import { TransporteBle, motivoSinBluetooth } from "./transporte.js";
+import { crearVistaClima } from "./vistas/clima.js";
 import { crearVistaLuces } from "./vistas/luces.js";
 
 const CADA_CUANTO_STATUS_MS = 5000;
@@ -14,7 +19,16 @@ const CALMA_ANTES_DE_STATUS_MS = 3000;   // la consulta periódica espera a que 
 const MAX_REGISTRO = 80;          // líneas visibles en «Mostrar detalles»
 const MAX_REGISTRO_COPIA = 600;   // líneas que se guardan para «Copiar registro»
 
+const ESPERA_UMBRAL_MS = 600;     // los − / + del semáforo térmico esperan a que dejes de tocar para enviar
+const MAX_TIEMPOS_DATA = 12;      // lecturas recientes con las que se deduce cada cuánto mide el sensor
+
 const $ = (id) => document.getElementById(id);
+
+// localStorage puede no existir o estar bloqueado (navegación privada): entonces no se recuerda nada.
+const almacen = (() => { try { return window.localStorage; } catch { return null; } })();
+const prefs = cargarPrefs(almacen);
+const umbralesValidos = ({ tmin, tmax }) => Number.isInteger(tmin) && Number.isInteger(tmax) && tmin < tmax;
+if (!umbralesValidos(prefs.termo)) prefs.termo = { ...POR_DEFECTO.termo };
 
 const app = {
   transporte: null,
@@ -32,11 +46,32 @@ const app = {
   t0Registro: performance.now(),
   seq: new SecuenciaLocal(),   // copia local de la animación, para dibujarla
   seqInfo: null,       // {nombre, vel, pausada} según STATUS
-  lectura: null,       // {temperatura, humedad, en}
+  lectura: null,       // {temperatura, humedad, en}: la última lectura buena
+  fallo: false,        // la última lectura del sensor falló (DATA ERR)
+  historial: [],       // {en: Date, t, h} de cada lectura (t y h null si falló); {hueco: true} al reconectar
+  guardadas: 0,        // lecturas del historial (sin contar los huecos), para el CSV
+  versionClima: 0,     // cambia con cada lectura: la gráfica solo se redibuja entonces
+  tiemposData: [],     // Date.now() de las últimas lecturas: de ahí sale cada cuánto mide la placa
+  periodo: null,       // ms entre lecturas (deducido, o el que se envió con DHT)
+  enviandoPeriodo: null,
+  // Semáforo térmico. STATUS no dice si está activo: se recuerda lo último que se envió (preferencias) y se
+  // contrasta con las luces que devuelve STATUS (zonaDeLeds). `vistoDato`: ya llegó una lectura desde que se
+  // activó o se conectó (antes, todas las luces apagadas es lo normal). `porConfirmar`: se dedujo de lo
+  // recordado y hay que mirar la placa tras la primera lectura. `objetivo`: lo que se está enviando.
+  termo: { ...prefs.termo, zona: -1, vistoDato: false, porConfirmar: false, enviando: false, objetivo: null },
+  avisos: prefs.avisos,
+  alarmaT: new Alarma("Temperatura", " °C"),
+  alarmaH: new Alarma("Humedad", " %"),
   lenta: false,        // la placa dejó de contestar (el Bluetooth del 101 a veces se congela unos segundos)
   pantalla: "luces",
   vista: null,
+  vistaClima: null,
 };
+
+function guardarPrefs() {
+  const { activo, tmin, tmax } = app.termo;
+  guardarPrefsEn(almacen, { termo: { activo, tmin, tmax }, avisos: app.avisos });
+}
 
 // ---------------------------------------------------------------- conexión
 const TEXTO_ESTADO = {
@@ -113,6 +148,7 @@ function alEstado(estado, detalle) {
     $("aviso-reconexion-texto").textContent = `Intento ${detalle?.intento ?? 1}: volveré a probar en ${seg} s. Acerca el celular a la placa.`;
   }
   if (estado === "conectado") {
+    prepararClima();
     mostrarConectado(true);
     comprobarPlaca();
   }
@@ -144,10 +180,17 @@ async function leerEstado() {
   const leds = completo ? nuevos : { ...app.leds, ...nuevos };
   const seq = completo ? seqLeida : app.seqInfo;
   if (!completo) setTimeout(() => refrescar(), 300);
+  if (completo && app.termo.activo && !app.termo.enviando) {
+    // ¿Siguen las luces como las pone el semáforo? Si no, alguien lo apagó (una luz o animación desde la PC).
+    const z = zonaDeLeds(leds, seq);
+    if (z === null || (z === -1 && app.termo.vistoDato)) apagarTermoLocal();
+    else app.termo.zona = z;
+    pintarClima();
+  }
   const ahora = performance.now();
   for (const [id, cfg] of Object.entries(leds)) {
     if (JSON.stringify(app.leds[id]) !== JSON.stringify(cfg)) app.t0[id] = ahora;
-    if (!seq && estaEncendida(cfg)) app.recordados[id] = cfg;
+    if (!seq && !app.termo.activo && estaEncendida(cfg)) app.recordados[id] = cfg;
   }
   app.leds = leds;
   if (seq) {
@@ -200,7 +243,17 @@ async function cambiarLed(cfg) {
   try {
     // Clave por luz: si tocas rápido, en la fila solo queda el último cambio de cada una.
     await app.envio.enviar(orden, { clave: `LED ${id}` });
-    app.leds[id] = cfg;                      // confirmado; una orden de LED corta animación y semáforo térmico
+    if (app.termo.activo) {
+      // La orden cortó el semáforo térmico: la placa apagó todas las luces antes de poner esta.
+      const ahora = performance.now();
+      for (const { id: otro } of LEDS) {
+        if (otro === id) continue;
+        if (estaEncendida(app.leds[otro] ?? ledConfig(otro))) app.t0[otro] = ahora;
+        app.leds[otro] = apagar(app.leds[otro] ?? ledConfig(otro));
+      }
+      apagarTermoLocal();
+    }
+    app.leds[id] = cfg;                     // confirmado; una orden de LED corta animación y semáforo térmico
     if (estaEncendida(cfg)) app.recordados[id] = cfg;
     app.seq.detener();
     app.seqInfo = null;
@@ -237,6 +290,7 @@ async function ordenAnimacion(orden) {
     await refrescar();                         // no se sabe cómo quedó: preguntar a la placa
     return;
   }
+  if (!/^SEQ (OFF|PAUSA|SEGUIR)\b/.test(orden)) apagarTermoLocal();   // empezar una animación corta el semáforo
   const antes = app.seqInfo;
   const { leds, seq } = trasOrdenSeq({ leds: app.leds, seq: app.seqInfo }, orden);
   const ahora = performance.now();
@@ -265,10 +319,15 @@ const accionesLuces = {
       ordenAnimacion("SEQ OFF");               // detener la animación ya las deja apagadas
       return;
     }
+    if (!encendidas && app.termo.activo) {
+      enviarTermo(false);                      // apagar el semáforo también las apaga
+      return;
+    }
     const actuales = Object.fromEntries(LEDS.map((l) => [l.id, visible(l.id)]));
     for (const { cfg } of ordenesTodas(encendidas, actuales, app.recordados)) {
       // Una luz que ya está así no se toca (reiniciaría su parpadeo), salvo que haya que cortar una animación.
-      if (app.seqInfo || !mismaLuz(cfg, actuales[cfg.color])) cambiarLed(cfg);
+      // Con el semáforo térmico, la primera orden apaga las demás luces: hay que enviarlas todas.
+      if (app.seqInfo || app.termo.activo || !mismaLuz(cfg, actuales[cfg.color])) cambiarLed(cfg);
     }
   },
   animacion: (nombre, vel) => ordenAnimacion(comandoSeq(nombre, vel)),
@@ -284,6 +343,7 @@ async function enviarAMano(texto) {
   $("orden").value = "";
   try {
     await app.envio.enviar(orden);
+    anotarOrdenAMano(orden);
     if (orden !== "STATUS") await leerEstado();
   } catch (e) {
     avisarFallo(e);
@@ -308,12 +368,8 @@ function alLinea(linea) {
     pintarDiagnostico();
   }
   if (app.envio?.recibir(linea)) return;
-  if (m.tipo === "DATA") {
-    app.lectura = { temperatura: m.temperatura, humedad: m.humedad, en: Date.now() };
-    pintarClima();
-  } else if (m.tipo === "DATA_ERR") {
-    $("clima-hora").textContent = "El sensor no respondió en la última lectura.";
-  }
+  if (m.tipo === "DATA") nuevaLectura(m.temperatura, m.humedad);
+  else if (m.tipo === "DATA_ERR") nuevaLectura(null, null);
 }
 
 // ---------------------------------------------------------------- pantalla
@@ -327,6 +383,9 @@ function mostrarConectado(si) {
     app.seq.detener();
     pintarLuces();
     app.lectura = null;
+    app.fallo = false;
+    for (const a of [app.alarmaT, app.alarmaH]) a.reiniciar();
+    pintarAlarma();
     pintarClima();
   }
 }
@@ -342,14 +401,19 @@ function irA(pantalla) {
 
 function pintarLuces() {
   const seq = app.seqInfo;
-  $("animacion-actual").hidden = !seq;
+  const termo = app.termo.activo;
+  $("animacion-actual").hidden = !seq && !termo;
   if (seq) $("animacion-actual").textContent = `Animación: ${NOMBRES_SEQ[seq.nombre] ?? seq.nombre}${seq.pausada ? " (en pausa)" : ""}`;
+  else if (termo) {
+    const zona = app.termo.zona >= 0 ? NOMBRES_ZONA[app.termo.zona].toLowerCase() : "esperando una lectura";
+    $("animacion-actual").textContent = `Semáforo térmico: ${zona}`;
+  }
   const cfg = {}, enviando = {};
   for (const { id } of LEDS) {
     cfg[id] = visible(id);
     enviando[id] = Boolean(app.pendiente[id]);
   }
-  app.vista.pintar({ cfg, enviando, seq });
+  app.vista.pintar({ cfg, enviando, seq, termo });
 }
 
 // Brillo de cada bombilla en este instante, calculado desde lo confirmado (o lo que se está enviando).
@@ -368,16 +432,229 @@ function animarLuces() {
   requestAnimationFrame(animarLuces);
 }
 
-function pintarClima() {
-  const l = app.lectura;
-  $("temperatura").textContent = l ? l.temperatura.toFixed(1).replace(".", ",") : "--";
-  $("humedad").textContent = l ? Math.round(l.humedad) : "--";
-  if (!l) {
-    $("clima-hora").textContent = "Esperando la primera lectura del sensor…";
+// ---------------------------------------------------------------- pantalla Clima
+// Al conectar (o reconectar): lo que se sabía de la placa anterior ya no vale. El historial se conserva, con un
+// hueco para que la gráfica no una lecturas separadas por la desconexión.
+function prepararClima() {
+  if (app.historial.length && !app.historial.at(-1).hueco) {
+    app.historial.push({ hueco: true });
+    app.versionClima += 1;
+  }
+  Object.assign(app, { tiemposData: [], periodo: null, enviandoPeriodo: null, fallo: false });
+  Object.assign(app.termo, { zona: -1, vistoDato: false, porConfirmar: app.termo.activo, enviando: false, objetivo: null });
+  pintarClima();
+}
+
+// Cada DATA (t y h) o DATA ERR (null, null).
+function nuevaLectura(t, h) {
+  const ahora = Date.now();
+  app.tiemposData.push(ahora);
+  if (app.tiemposData.length > MAX_TIEMPOS_DATA) app.tiemposData.shift();
+  if (app.enviandoPeriodo === null) app.periodo = periodoEstimado(app.tiemposData) ?? app.periodo;
+
+  app.historial.push({ en: new Date(ahora), t, h });
+  app.guardadas += 1;
+  if (app.historial.length > MAX_LECTURAS) {
+    const quitada = app.historial.shift();
+    if (!quitada.hueco) app.guardadas -= 1;
+  }
+  app.versionClima += 1;
+  app.fallo = t === null;
+  if (t !== null) {
+    app.lectura = { temperatura: t, humedad: h, en: ahora };
+    if (app.termo.activo && !app.termo.enviando) espejoTermo(t);
+  }
+  revisarAvisos(t, h);
+  pintarClima();
+}
+
+// La placa decide la zona del semáforo con cada lectura; aquí se calcula igual para que la pantalla Luces lo
+// muestre al momento, sin pedir STATUS (como ui/controladores/espejo.py del escritorio).
+function espejoTermo(t) {
+  const primera = !app.termo.vistoDato;
+  app.termo.vistoDato = true;
+  const nueva = zonaTermo(t, app.termo.zona, app.termo.tmin, app.termo.tmax);
+  if (nueva !== app.termo.zona) {
+    app.termo.zona = nueva;
+    const ahora = performance.now();
+    for (const [id, cfg] of Object.entries(ledsDeZona(nueva))) {
+      if (!mismaLuz(cfg, app.leds[id])) app.t0[id] = ahora;
+      app.leds[id] = cfg;
+    }
+    pintarLuces();
+  }
+  // Si «activo» venía de lo recordado, se comprueba con la placa ahora que ya debería tener una zona.
+  if (primera && app.termo.porConfirmar) {
+    app.termo.porConfirmar = false;
+    setTimeout(() => refrescar(), 400);
+  }
+}
+
+function apagarTermoLocal() {
+  if (!app.termo.activo) return;
+  Object.assign(app.termo, { activo: false, zona: -1, porConfirmar: false });
+  guardarPrefs();
+  pintarClima();
+}
+
+// Enviar TERMO (activo) o TERMO OFF. Al confirmarse, la placa detuvo la animación, apagó las luces y espera la
+// próxima lectura para elegir la zona.
+let temporizadorTermo = null;
+async function enviarTermo(activo) {
+  clearTimeout(temporizadorTermo);
+  if (!app.transporte?.conectado) return;
+  const { tmin, tmax } = app.termo;
+  Object.assign(app.termo, { enviando: true, objetivo: activo });
+  app.ultimaOrden = Date.now();
+  pintarClima();
+  try {
+    await app.envio.enviar(comandoTermo(activo ? [tmin, tmax] : null), { clave: "TERMO" });
+  } catch (e) {
+    if (e?.codigo === "REEMPLAZADO") return;   // la orden nueva se encarga
+    Object.assign(app.termo, { enviando: false, objetivo: null });
+    if (e?.codigo !== "CANCELADO") mostrarMensaje("No se pudo cambiar el semáforo térmico. Toca de nuevo.", true);
+    pintarClima();
     return;
   }
-  const seg = Math.round((Date.now() - l.en) / 1000);
-  $("clima-hora").textContent = seg < 2 ? "Actualizado ahora mismo" : `Actualizado hace ${seg} s`;
+  Object.assign(app.termo, { activo, zona: -1, vistoDato: false, porConfirmar: false, enviando: false, objetivo: null });
+  const ahora = performance.now();
+  for (const { id } of LEDS) {
+    const cfg = app.leds[id] ?? ledConfig(id);
+    if (estaEncendida(cfg)) app.t0[id] = ahora;
+    app.leds[id] = apagar(cfg);
+  }
+  app.seq.detener();
+  app.seqInfo = null;
+  guardarPrefs();
+  pintarLuces();
+  pintarClima();
+}
+
+// Avisos por máximo: franja roja, vibración y una línea en el registro (como las alarmas del escritorio).
+function revisarAvisos(t, h) {
+  if (!app.avisos.activos) return;
+  app.alarmaT.configurar(app.avisos.tmax);
+  app.alarmaH.configurar(app.avisos.hmax);
+  for (const [alarma, valor] of [[app.alarmaT, t], [app.alarmaH, h]]) {
+    const evento = alarma.evaluar(valor);
+    if (evento === "ACTIVA") {
+      registrar("Aviso: " + alarma.motivo, "err");
+      // El navegador solo deja vibrar si ya se tocó la página alguna vez.
+      if (navigator.userActivation?.hasBeenActive !== false) {
+        try { navigator.vibrate?.([200, 100, 200]); } catch { /* sin vibración */ }
+      }
+    } else if (evento === "RESUELTA") {
+      registrar(`${alarma.nombre} volvió a la normalidad.`);
+      mostrarMensaje(`${alarma.nombre}: volvió a la normalidad.`);
+    }
+  }
+  pintarAlarma();
+}
+
+function pintarAlarma() {
+  const motivos = [app.alarmaT, app.alarmaH].filter((a) => a.activa).map((a) => a.motivo);
+  $("aviso-alarma").hidden = motivos.length === 0;
+  $("aviso-alarma-texto").textContent = motivos.join(" · ");
+}
+
+// Todas las lecturas desde que se abrió la app, en un CSV que se descarga.
+function exportar() {
+  const lecturas = app.historial.filter((l) => !l.hueco);
+  if (!lecturas.length) return;
+  const url = URL.createObjectURL(new Blob([csvLecturas(lecturas)], { type: "text/csv;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = nombreCsv(new Date());
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  mostrarMensaje(`Se descargaron ${lecturas.length} ${lecturas.length === 1 ? "lectura" : "lecturas"}.`);
+}
+
+// Una orden escrita a mano en «Mostrar detalles» también puede cambiar el sensor o el semáforo.
+function anotarOrdenAMano(orden) {
+  const p = orden.split(/\s+/);
+  if (p[0] === "DHT") {
+    app.periodo = Number(p[1]);
+    app.tiemposData = [];
+  } else if (p[0] === "TERMO" && p[1] === "OFF") {
+    apagarTermoLocal();
+  } else if (p[0] === "TERMO") {
+    Object.assign(app.termo, { activo: true, tmin: Number(p[1]), tmax: Number(p[2]), zona: -1, vistoDato: false });
+    app.seq.detener();
+    app.seqInfo = null;
+    guardarPrefs();
+  }
+  pintarClima();
+}
+
+const accionesClima = {
+  async frecuencia(ms) {
+    if (!app.transporte?.conectado || ms === (app.enviandoPeriodo ?? app.periodo)) return;
+    app.enviandoPeriodo = ms;
+    app.ultimaOrden = Date.now();
+    pintarClima();
+    try {
+      await app.envio.enviar(comandoDht(ms), { clave: "DHT" });
+      app.periodo = ms;
+      app.tiemposData = [];
+    } catch (e) {
+      if (e?.codigo === "REEMPLAZADO") return;
+      avisarFallo(e);
+    }
+    app.enviandoPeriodo = null;
+    pintarClima();
+  },
+
+  // El interruptor se envía al momento; los umbrales, cuando dejas de tocar − / + (si está activo).
+  termo({ activo, tmin, tmax }) {
+    const actual = app.termo.objetivo ?? app.termo.activo;
+    const cambiaUmbral = tmin !== app.termo.tmin || tmax !== app.termo.tmax;
+    Object.assign(app.termo, { tmin, tmax });
+    guardarPrefs();
+    if (activo !== actual) {
+      enviarTermo(activo);
+    } else if (activo && cambiaUmbral && app.transporte?.conectado) {
+      Object.assign(app.termo, { enviando: true, objetivo: true });
+      clearTimeout(temporizadorTermo);
+      temporizadorTermo = setTimeout(() => enviarTermo(true), ESPERA_UMBRAL_MS);
+    }
+    pintarClima();
+  },
+
+  avisos(cfg) {
+    app.avisos = cfg;
+    guardarPrefs();
+    if (!cfg.activos) {
+      for (const a of [app.alarmaT, app.alarmaH]) a.reiniciar();
+      pintarAlarma();
+    } else if (app.lectura) {
+      revisarAvisos(app.lectura.temperatura, app.lectura.humedad);   // se ve el efecto al momento
+    }
+    pintarClima();
+  },
+
+  exportar,
+};
+
+function pintarClima() {
+  if (!app.vistaClima) return;
+  const ultimas = app.historial.slice(-MAX_EN_GRAFICA);
+  const { activo, tmin, tmax, zona, enviando, objetivo } = app.termo;
+  app.vistaClima.pintar({
+    lectura: app.lectura,
+    fallo: app.fallo,
+    temperaturas: ultimas.map((l) => l.t ?? null),
+    humedades: ultimas.map((l) => l.h ?? null),
+    version: app.versionClima,
+    periodo: app.periodo,
+    enviandoPeriodo: app.enviandoPeriodo,
+    termo: { activo: objetivo ?? activo, tmin, tmax, zona, enviando },
+    avisos: app.avisos,
+    alarmas: { t: app.alarmaT.activa, h: app.alarmaH.activa },
+    guardadas: app.guardadas,
+  });
 }
 
 // Todo el registro como texto, para pegarlo en un mensaje si algo falla.
@@ -429,7 +706,9 @@ function mostrarMensaje(texto, error = false) {
 // ---------------------------------------------------------------- arranque
 function iniciar() {
   app.vista = crearVistaLuces($("vista-luces"), accionesLuces);
+  app.vistaClima = crearVistaClima($("vista-clima"), accionesClima);
   pintarLuces();
+  pintarClima();
   const motivo = motivoSinBluetooth();
   if (motivo) {
     $("sin-bluetooth").textContent = motivo;
@@ -457,7 +736,7 @@ function iniciar() {
       leerEstado().catch(() => {});
     }
   }, CADA_CUANTO_STATUS_MS);
-  setInterval(() => { if (app.lectura) pintarClima(); }, 1000);
+  setInterval(() => app.vistaClima.pintarHora(), 1000);
   requestAnimationFrame(animarLuces);
 }
 

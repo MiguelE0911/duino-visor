@@ -4,39 +4,16 @@
 import { LEDS, NOMBRES_RITMO, NOMBRES_SEQ, SECUENCIAS, VELOCIDADES_MOVIL, ledPorId } from "../catalogo.js";
 import { conBrillo, conModo, conRitmo, estaEncendida } from "../luces.js";
 import { porcentaje, resumenLed, ritmoDe } from "../protocolo.js";
+import { crear, marcar, segmentado } from "./comunes.js";
 
 const MODOS_EDITOR = [["ON", "Fija"], ["BLINK", "Parpadea"], ["FADE", "Respira"]];
 
-const crear = (etiqueta, atributos = {}, ...hijos) => {
-  const el = document.createElement(etiqueta);
-  for (const [k, v] of Object.entries(atributos)) {
-    if (k === "texto") el.textContent = v;
-    else if (k === "clase") el.className = v;
-    else el.setAttribute(k, v);
-  }
-  el.append(...hijos);
-  return el;
-};
-
-function segmentado(etiqueta, opciones, alElegir) {
-  const grupo = crear("div", { clase: "segmentado", role: "radiogroup", "aria-label": etiqueta });
-  for (const [valor, texto] of opciones) {
-    const b = crear("button", { type: "button", role: "radio", "aria-checked": "false", "data-valor": valor, texto });
-    b.addEventListener("click", () => alElegir(valor));
-    grupo.append(b);
-  }
-  return grupo;
-}
-
-function marcar(grupo, valor) {
-  for (const b of grupo.querySelectorAll("[role=radio]")) b.setAttribute("aria-checked", String(b.dataset.valor === valor));
-}
-
 // acciones: { cambiar(cfg), vistaPrevia(id, cfg|null), alternar(id), todas(encender),
 //             animacion(nombre, vel), pausar(), seguir(), detener() }
-// estado (en pintar): { cfg: {id: cfg}, enviando: {id: bool}, seq: {nombre, vel, pausada} | null }
+// estado (en pintar): { cfg: {id: cfg}, enviando: {id: bool}, seq: {nombre, vel, pausada} | null,
+//                       termo: bool (el semáforo térmico manda en las luces) }
 export function crearVistaLuces(contenedor, acciones) {
-  let estado = { cfg: {}, enviando: {}, seq: null };
+  let estado = { cfg: {}, enviando: {}, seq: null, termo: false };
   let arrastrando = null; // id del LED cuyo brillo se está moviendo (no se pisa con lo que llega de la placa)
   let velElegida = 100; // velocidad con la que empiezan las animaciones (una de VELOCIDADES_MOVIL)
   const tarjetas = {};
@@ -156,9 +133,10 @@ export function crearVistaLuces(contenedor, acciones) {
         const on = estaEncendida(cfg);
         t.interruptor.setAttribute("aria-checked", String(on));
         t.interruptor.setAttribute("aria-label", `${on ? "Apagar" : "Encender"} ${ledPorId(id).luz.toLowerCase()}`);
-        t.resumen.textContent = estado.enviando[id] ? "Enviando…" : seq ? "La controla la animación" : resumenLed(cfg);
+        t.resumen.textContent = estado.enviando[id] ? "Enviando…"
+          : seq ? "La controla la animación" : estado.termo ? "La controla el termómetro" : resumenLed(cfg);
         t.li.classList.toggle("enviando", Boolean(estado.enviando[id]));
-        marcar(t.modos, seq || !on ? "" : cfg.modo);
+        marcar(t.modos, seq || estado.termo || !on ? "" : cfg.modo);
         if (arrastrando !== id) {
           t.brillo.value = String(Math.max(1, cfg.brillo));
           t.salidaBrillo.textContent = `${porcentaje(cfg.brillo)} %`;
@@ -166,7 +144,8 @@ export function crearVistaLuces(contenedor, acciones) {
         }
         t.campoRitmo.hidden = !(cfg.modo === "BLINK" || cfg.modo === "FADE");
         marcar(t.ritmos, ritmoDe(cfg));
-        t.avisoSeq.hidden = !seq;
+        t.avisoSeq.hidden = !seq && !estado.termo;
+        t.avisoSeq.textContent = seq ? "Si la cambias, se detiene la animación." : "Si la cambias, se apaga el semáforo térmico.";
       }
       for (const [nombre, b] of Object.entries(botonesSeq)) b.setAttribute("aria-pressed", String(seq?.nombre === nombre));
       // Con una animación en marcha se marca su velocidad (ninguna, si se inició más rápida desde la PC).

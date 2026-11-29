@@ -31,6 +31,12 @@
     <p><strong>La placa tarda en responder.</strong> Con Bluetooth a veces pasa: espera unos segundos y los cambios se verán solos.</p>
   </div>
 
+  <!-- Aviso de máximo (pestaña Clima → Avisos): se ve desde cualquier pantalla mientras dure -->
+  <div id="aviso-alarma" class="aviso aviso-alarma" role="alert" hidden>
+    <span class="icono-alarma" aria-hidden="true">!</span>
+    <p><strong>Aviso:</strong> <span id="aviso-alarma-texto"></span></p>
+  </div>
+
   <main>
     <!-- Pantalla de conexión -->
     <section id="pantalla-conexion" class="pantalla">
@@ -63,17 +69,7 @@
 
     <section id="pantalla-clima" class="pantalla" hidden>
       <h2 class="titulo-seccion">Clima</h2>
-      <div class="clima">
-        <div class="tarjeta medida">
-          <span class="etiqueta">Temperatura</span>
-          <span class="valor"><span id="temperatura">--</span><small>°C</small></span>
-        </div>
-        <div class="tarjeta medida">
-          <span class="etiqueta">Humedad</span>
-          <span class="valor"><span id="humedad">--</span><small>%</small></span>
-        </div>
-      </div>
-      <p id="clima-hora" class="nota">Esperando la primera lectura del sensor…</p>
+      <div id="vista-clima" class="vista-clima"></div>
     </section>
 
     <!-- Detalles técnicos -->
