@@ -16,6 +16,7 @@ extern uint32_t shim_millis;
 extern void shim_pwm_log(uint8_t pin, int val);
 inline uint32_t millis() { return shim_millis; }
 inline void pinMode(uint8_t, uint8_t) {}
+inline void delay(unsigned long) {}     // solo setup() lo usa (arranque de la pantalla)
 inline void analogWrite(uint8_t pin, int val) { shim_pwm_log(pin, val); }
 
 struct SerialShim {

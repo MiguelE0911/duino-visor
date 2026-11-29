@@ -1,4 +1,5 @@
 """Compila control_leds.ino contra un Arduino simulado en C++ y prueba su comportamiento."""
+import os
 import re
 import shutil
 import subprocess
@@ -25,8 +26,11 @@ def binario(tmp_path_factory):
     return salida
 
 
-def correr(binario, *lineas):
-    r = subprocess.run([str(binario)], input="\n".join(lineas) + "\n", capture_output=True, text=True, timeout=30)
+def correr(binario, *lineas, lcd=None):
+    """Corre el sketch simulado. `lcd`: None = pantalla en 0x27, "3F" = en 0x3F, "none" = sin pantalla."""
+    env = {**os.environ, **({"LCD": lcd} if lcd else {})}
+    r = subprocess.run([str(binario)], input="\n".join(lineas) + "\n", capture_output=True, text=True,
+                       timeout=30, env=env)
     return r.stdout.splitlines()
 
 
@@ -274,3 +278,56 @@ def test_brillo_en_coincide_con_el_sketch_en_fade_y_blink(binario):
         if t in real:
             valor = real[t]
         assert valor == esperado, f"t={t}"
+
+
+# ---- pantalla LCD 16x2 con adaptador I2C ----
+def pantalla(salida):
+    """(arriba, abajo) de la última orden `lcd`, sin los espacios de relleno."""
+    ln = [x for x in salida if x.startswith("LCD [")][-1]
+    arriba, abajo = re.match(r"LCD \[(.*)\] \[(.*)\]", ln).groups()
+    return arriba.rstrip(), abajo.rstrip()
+
+
+def test_lcd_muestra_temperatura_y_humedad(binario):
+    s = correr(binario, "t 2300", "lcd")
+    assert pantalla(s)[0] == "T:24.0C H:50%"
+
+
+def test_lcd_antes_de_la_primera_lectura_muestra_guiones(binario):
+    assert pantalla(correr(binario, "t 300", "lcd"))[0] == "T:--.-C H:--%"
+
+
+def test_lcd_error_del_sensor_vuelve_a_los_guiones(binario):
+    s = correr(binario, "t 2300", "dht nan", "t 2100", "lcd")
+    assert pantalla(s)[0] == "T:--.-C H:--%"
+
+
+def test_lcd_temperatura_con_decimales_y_redondeo(binario):
+    s = correr(binario, "dht 23.64 61.5", "t 2300", "lcd")
+    assert pantalla(s)[0] == "T:23.6C H:62%"
+
+
+def test_lcd_muestra_el_brillo_de_cada_led(binario):
+    s = correr(binario, "> LED G ON 128", "> LED Y ON 7", "t 300", "lcd")
+    assert pantalla(s)[1] == "R000 G128 Y007"
+
+
+def test_lcd_sigue_a_un_led_que_cambia(binario):
+    s = correr(binario, "> LED R ON 255", "t 300", "> LED R OFF", "t 300", "lcd")
+    assert pantalla(s)[1] == "R000 G000 Y000"
+
+
+def test_lcd_en_la_otra_direccion(binario):
+    s = correr(binario, "> LCD", "t 2300", "lcd", lcd="3F")
+    assert [r for r in respuestas(s) if not r.startswith("DATA")] == ["OK LCD 3F"]
+    assert pantalla(s)[0] == "T:24.0C H:50%"
+
+
+def test_lcd_ausente_no_molesta(binario):
+    s = correr(binario, "> LCD", "> LED G ON 100", "t 2300", "pwm", lcd="none")
+    assert [r for r in respuestas(s) if not r.startswith("DATA")] == ["ERR sin pantalla", "OK LED G"]
+    assert ultimo_pwm(s) == {3: 0, 5: 100, 6: 0}
+
+
+def test_lcd_responde_ok_en_la_direccion_normal(binario):
+    assert respuestas(correr(binario, "> LCD")) == ["OK LCD 27"]
