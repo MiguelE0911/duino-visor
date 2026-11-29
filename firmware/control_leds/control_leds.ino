@@ -3,7 +3,7 @@
  *
  * 3 LEDs con PWM (pines 3, 5, 6, tabla `leds[]`) + sensor DHT11 (pin 2).
  * Placa: Arduino 101 o Mega 2560 (en la 101 solo 3, 5, 6 y 9 tienen PWM; en un UNO también valen).
- * Pantalla LCD 16x2 con adaptador I2C (opcional): temperatura, humedad y brillo de cada LED.
+ * Pantalla LCD 16x2 con adaptador I2C (opcional): temperatura, humedad y lo que hace el semáforo.
  * Protocolo de texto por puerto serie a 9600 baudios, una orden por línea.
  * En loop() NUNCA se usa delay(): todo se planifica con millis(). Solo setup() espera un poco
  * para arrancar la pantalla.
@@ -198,7 +198,38 @@ void lcdBuscar() {
   }
 }
 
-// Arma los dos textos: arriba temperatura y humedad; abajo el brillo (0-255) de cada LED.
+const char *nombreColor(char id) {
+  switch (id) {
+    case 'R': return "ROJO";
+    case 'G': return "VERDE";
+    case 'Y': return "AMARILLO";
+    default:  return NULL;       // un LED nuevo sin nombre: se muestra su letra
+  }
+}
+
+void lcdAgregar(char *dst, uint8_t &p, uint8_t tope, const char *txt) {
+  while (*txt && p < tope) dst[p++] = *txt++;
+}
+
+// Los LEDs encendidos (en cualquier modo), por nombre: «VERDE», «ROJO+VERDE». Si no caben, por letra: «R+G+Y».
+void lcdColores(char *dst) {          // dst: al menos 48 bytes
+  for (uint8_t modo = 0; modo < 2; modo++) {
+    uint8_t p = 0, cuantos = 0;
+    for (uint8_t i = 0; i < N_LEDS; i++) {
+      if (leds[i].modo == M_OFF) continue;
+      if (cuantos++) lcdAgregar(dst, p, 46, "+");
+      const char *nom = nombreColor(leds[i].id);
+      if (modo == 0 && nom != NULL) { lcdAgregar(dst, p, 46, nom); }
+      else { char l[2] = { leds[i].id, '\0' }; lcdAgregar(dst, p, 46, l); }
+    }
+    if (cuantos == 0) { p = 0; lcdAgregar(dst, p, 46, "APAGADOS"); }
+    dst[p] = '\0';
+    if (p <= LCD_COLS) return;        // cabe: se queda con los nombres
+  }
+}
+
+// Arma los dos textos: arriba temperatura y humedad; abajo lo que hace el semáforo:
+// «VIAL VERDE», «PAUSA VERDE», «TERMO AMARILLO», «ROJO+VERDE» (manual) o «APAGADOS».
 void lcdComponer(char nuevo[LCD_FILAS][LCD_COLS + 1]) {
   for (uint8_t f = 0; f < LCD_FILAS; f++) { memset(nuevo[f], ' ', LCD_COLS); nuevo[f][LCD_COLS] = '\0'; }
   char arriba[24];
@@ -212,15 +243,20 @@ void lcdComponer(char nuevo[LCD_FILAS][LCD_COLS + 1]) {
     snprintf(arriba, sizeof arriba, "T:--.-C H:--%%");
   }
   memcpy(nuevo[0], arriba, strnlen(arriba, LCD_COLS));
+
+  char colores[48];
+  lcdColores(colores);
   uint8_t p = 0;
-  for (uint8_t i = 0; i < N_LEDS && p + 4 <= LCD_COLS; i++) {   // «R255 », «G000 »...
-    int v = leds[i].pwm < 0 ? 0 : leds[i].pwm;
-    nuevo[1][p++] = leds[i].id;
-    nuevo[1][p++] = (char)('0' + v / 100);
-    nuevo[1][p++] = (char)('0' + (v / 10) % 10);
-    nuevo[1][p++] = (char)('0' + v % 10);
-    if (p < LCD_COLS) p++;                                      // espacio entre LEDs
+  if (seqDef != NULL && seqPausa) {
+    lcdAgregar(nuevo[1], p, LCD_COLS, "PAUSA ");
+  } else if (seqDef != NULL) {
+    lcdAgregar(nuevo[1], p, LCD_COLS, seqDef->nombre);
+    lcdAgregar(nuevo[1], p, LCD_COLS, " ");
+  } else if (termoActivo) {
+    if (zona < 0) { lcdAgregar(nuevo[1], p, LCD_COLS, "TERMO ESPERA"); return; }
+    lcdAgregar(nuevo[1], p, LCD_COLS, "TERMO ");
   }
+  lcdAgregar(nuevo[1], p, LCD_COLS, colores);
 }
 
 // Solo reescribe las letras que cambiaron, para ocupar poco el bus.

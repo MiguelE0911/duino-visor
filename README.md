@@ -105,8 +105,9 @@ montaje sirve para las dos placas (una prueba lo comprueba). Montaje comprobado 
 ### Pantalla LCD 16x2 con adaptador I2C (opcional)
 
 Si conectas una pantalla LCD con el adaptador I2C (el módulo de 4 patas con chip PCF8574), el sketch la
-detecta solo y muestra arriba la temperatura y la humedad (`T:24.0C H:50%`) y abajo el brillo de cada LED
-(`R000 G255 Y000`). Sin pantalla, todo funciona igual que antes.
+detecta solo y muestra arriba la temperatura y la humedad (`T:24.0C H:50%`) y abajo lo que hace el semáforo:
+colores encendidos (`VERDE`, `ROJO+VERDE`), secuencia y color (`VIAL VERDE`), `PAUSA VERDE` cuando la pausas
+o la zona del termómetro (`TERMO AMARILLO`). Sin pantalla, todo funciona igual que antes.
 
 | Pantalla | Mega 2560 | Arduino 101 |
 | --- | --- | --- |

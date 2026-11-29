@@ -307,14 +307,39 @@ def test_lcd_temperatura_con_decimales_y_redondeo(binario):
     assert pantalla(s)[0] == "T:23.6C H:62%"
 
 
-def test_lcd_muestra_el_brillo_de_cada_led(binario):
-    s = correr(binario, "> LED G ON 128", "> LED Y ON 7", "t 300", "lcd")
-    assert pantalla(s)[1] == "R000 G128 Y007"
+def test_lcd_manual_dice_los_colores_encendidos(binario):
+    assert pantalla(correr(binario, "> LED G ON 128", "t 300", "lcd"))[1] == "VERDE"
+    assert pantalla(correr(binario, "> LED R ON 9", "> LED G ON 9", "t 300", "lcd"))[1] == "ROJO+VERDE"
+    assert pantalla(correr(binario, "t 300", "lcd"))[1] == "APAGADOS"
+
+
+def test_lcd_tres_colores_pasan_a_letras_si_no_caben(binario):
+    s = correr(binario, "> LED R ON 9", "> LED G ON 9", "> LED Y ON 9", "t 300", "lcd")
+    assert pantalla(s)[1] == "R+G+Y"
 
 
 def test_lcd_sigue_a_un_led_que_cambia(binario):
     s = correr(binario, "> LED R ON 255", "t 300", "> LED R OFF", "t 300", "lcd")
-    assert pantalla(s)[1] == "R000 G000 Y000"
+    assert pantalla(s)[1] == "APAGADOS"
+
+
+def test_lcd_secuencia_con_su_color_y_en_pausa(binario):
+    assert pantalla(correr(binario, "> SEQ VIAL", "t 300", "lcd"))[1] == "VIAL VERDE"
+    s = correr(binario, "> SEQ VIAL", "t 300", "> SEQ PAUSA", "t 300", "lcd")
+    assert pantalla(s)[1] == "PAUSA VERDE"
+    s = correr(binario, "> SEQ VIAL", "t 300", "> SEQ PAUSA", "t 300", "> SEQ SEGUIR", "t 300", "lcd")
+    assert pantalla(s)[1] == "VIAL VERDE"
+    s = correr(binario, "> SEQ VIAL", "t 5400", "lcd")          # pasó al amarillo (5 s de verde)
+    assert pantalla(s)[1] == "VIAL AMARILLO"
+
+
+def test_lcd_termometro_dice_la_zona(binario):
+    s = correr(binario, "> TERMO 22 28", "t 300", "lcd")
+    assert pantalla(s)[1] == "TERMO ESPERA"
+    s = correr(binario, "> TERMO 22 28", "dht 25 50", "t 2300", "lcd")
+    assert pantalla(s)[1] == "TERMO AMARILLO"
+    s = correr(binario, "> TERMO 22 28", "dht 20 50", "t 2300", "lcd")
+    assert pantalla(s)[1] == "TERMO VERDE"
 
 
 def test_lcd_en_la_otra_direccion(binario):
