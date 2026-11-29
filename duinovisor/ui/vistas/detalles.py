@@ -44,10 +44,7 @@ class DetallesMixin:
                            relief="flat", bd=0, highlightthickness=0, font=(self.f_mono, T.TAM_PEQ),
                            padx=self._px(10), pady=self._px(6))
         self.txt.pack(fill="both", expand=True)
-        self.txt.tag_configure("tx", foreground=T.ACENTO)
-        self.txt.tag_configure("rx", foreground=T.EXITO)
-        self.txt.tag_configure("err", foreground=T.ERROR)
-        self.txt.tag_configure("info", foreground=T.TEXTO_2)
+        self._colorear_log(self.txt)
 
     def _mostrar_detalles(self):
         if not self._construido:
@@ -67,15 +64,17 @@ class DetallesMixin:
         self._escribir_log([(texto, etiqueta_)])
 
     def _escribir_log(self, lineas):
-        if not hasattr(self, "txt"):
-            return
-        self.txt.configure(state="normal")
-        for texto, etq in lineas:
-            self.txt.insert("end", texto + "\n", etq)
-        if int(self.txt.index("end-1c").split(".")[0]) > 500:
-            self.txt.delete("1.0", "50.0")
-        self.txt.see("end")
-        self.txt.configure(state="disabled")
+        """El registro se ve en «Detalles técnicos» y en la vista «Terminal»."""
+        for caja in (getattr(self, "txt", None), getattr(self, "txt_term", None)):
+            if caja is None:
+                continue
+            caja.configure(state="normal")
+            for texto, etq in lineas:
+                caja.insert("end", texto + "\n", etq)
+            if int(caja.index("end-1c").split(".")[0]) > 500:
+                caja.delete("1.0", "50.0")
+            caja.see("end")
+            caja.configure(state="disabled")
 
     def _repintar_log(self):
         self._escribir_log(list(self._lineas_log))

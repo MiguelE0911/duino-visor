@@ -30,8 +30,8 @@ class CabeceraMixin:
         self.b_reintentar = BotonPildora(fila, "Reintentar", self.reintentar, alto=26, estilo="texto", fuente=f,
                                          fondo=T.FONDO, tam=T.TAM_PEQ)
 
-        self.tabs = Segmentado(cab, self.v_vista, [("semaforo", "Luces"), ("clima", "Clima")], ancho=240,
-                               columnas=2, alto_fila=40, fuente=f, fondo=T.FONDO, estilo="pista")
+        self.tabs = Segmentado(cab, self.v_vista, [("semaforo", "Luces"), ("clima", "Clima"),
+                                                                ("terminal", "Terminal")], ancho=300, columnas=3, alto_fila=40, fuente=f, fondo=T.FONDO, estilo="pista")
         self.tabs.grid(row=0, column=1)
 
         der = tk.Frame(cab, bg=T.FONDO)

@@ -78,7 +78,7 @@ def test_preferencias_guardar_cargar_y_archivo_roto(tmp_path, monkeypatch):
     monkeypatch.setenv("DUINOVISOR_AJUSTES", str(ruta))
     assert preferencias.cargar() == preferencias.POR_DEFECTO              # no existe
     assert preferencias.guardar({"tema": "oscuro", "acento": "ambar", "otra": 1})
-    assert preferencias.cargar() == {"tema": "oscuro", "acento": "ambar"}
+    assert preferencias.cargar() == {"tema": "oscuro", "acento": "ambar", "placa": "mega"}
     ruta.write_text("{roto", encoding="utf-8")
     assert preferencias.cargar() == preferencias.POR_DEFECTO
     ruta.write_text('{"tema": 5}', encoding="utf-8")

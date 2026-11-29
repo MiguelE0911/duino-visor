@@ -5,7 +5,7 @@ import threading
 from tkinter import messagebox
 
 from duinovisor.dominio.protocolo import Paso
-from duinovisor.hardware.enlace import PySerialNoDisponible, autodetectar, listar_puertos
+from duinovisor.hardware.enlace import PuertoInfo, PySerialNoDisponible, autodetectar, describir_puertos
 from duinovisor.hardware.simulador import ArduinoSimulado
 from duinovisor.ui import tema as T
 
@@ -25,7 +25,9 @@ class ConexionMixin:
             self.b_reintentar.pack(side="left", padx=(self._px(6), 0))
         else:
             self.b_reintentar.pack_forget()
-        self.b_power.configurar(texto="Desconectar" if self.enlace.conectado else "Conectar")
+        for boton in (self.b_power, getattr(self, "b_power_t", None)):
+            if boton is not None:
+                boton.configurar(texto="Desconectar" if self.enlace.conectado else "Conectar")
 
     def reintentar(self):
         if self.demo:
@@ -35,14 +37,15 @@ class ConexionMixin:
 
     def actualizar_puertos(self, silencioso: bool = False):
         try:
-            nombres = [p.device for p in listar_puertos()]
+            infos = describir_puertos()
         except PySerialNoDisponible as e:
-            nombres = []
+            infos = []
             if not silencioso:
                 messagebox.showerror("Falta pyserial", str(e))
         if self.demo:
-            nombres = ["SIMULADOR"] + nombres
-        self.cb_puerto["values"] = nombres
+            infos = [PuertoInfo("SIMULADOR", "Arduino simulado (sin placa)", False)] + infos
+        self.cb_puerto["values"] = [i.dispositivo for i in infos]
+        self._pintar_puertos(infos)
 
     def buscar_placa(self):
         self._poner_estado("Buscando tu Arduino…", "buscando")
@@ -139,3 +142,5 @@ class ConexionMixin:
         elif tipo == "fallo":
             self._poner_estado("No se pudo conectar", "error")
             self.log(dato, "err")
+        elif tipo in ("term", "subida_fin"):
+            self._evento_terminal(tipo, dato)

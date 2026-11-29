@@ -8,6 +8,7 @@ from __future__ import annotations
 import queue
 import threading
 import time
+from dataclasses import dataclass
 from typing import Callable, Optional
 
 from duinovisor.dominio.protocolo import es_pong
@@ -59,6 +60,25 @@ def listar_puertos() -> list:
     puertos = list(list_ports.comports())
     puertos.sort(key=lambda p: (p.vid not in VID_ARDUINO, p.device))
     return puertos
+
+
+@dataclass(frozen=True)
+class PuertoInfo:
+    """Un puerto serie del sistema, listo para mostrarse en la ventana."""
+    dispositivo: str          # COM16, /dev/ttyACM0, ...
+    descripcion: str          # «Arduino Mega 2560 (COM16)», «USB-SERIAL CH340», ...
+    es_arduino: bool          # el fabricante USB es de los típicos de placas Arduino y clones
+
+
+def describir_puertos() -> list:
+    """Los puertos de `listar_puertos()` con su descripción, para elegir a mano."""
+    return [PuertoInfo(p.device, _limpiar(p.description, p.device), p.vid in VID_ARDUINO) for p in listar_puertos()]
+
+
+def _limpiar(descripcion: Optional[str], dispositivo: str) -> str:
+    """Quita el «(COM16)» repetido y los textos vacíos (en Linux la descripción suele ser «n/a»)."""
+    texto = (descripcion or "").replace(f"({dispositivo})", "").strip()
+    return "" if texto.lower() in ("", "n/a") else texto
 
 
 def probar_puerto(dispositivo: str, espera: float = ESPERA_REINICIO, limite: float = 1.5) -> bool:

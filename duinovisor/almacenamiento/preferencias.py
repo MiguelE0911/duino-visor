@@ -1,4 +1,4 @@
-"""Preferencias de la ventana (tema y color de acento) guardadas en un .json del usuario."""
+"""Preferencias de la ventana (tema, color de acento y placa elegida) guardadas en un .json del usuario."""
 from __future__ import annotations
 
 import json
@@ -6,7 +6,7 @@ import os
 import sys
 from pathlib import Path
 
-POR_DEFECTO = {"tema": "claro", "acento": "azul"}
+POR_DEFECTO = {"tema": "claro", "acento": "azul", "placa": "mega"}
 
 
 def ruta() -> Path:

@@ -33,6 +33,14 @@ tablas `SEQ_*`, cuyas columnas siguen el orden de `leds[]`). `tests/firmware/tes
 tablas leyendo el `.ino`, sin compilar; `tests/firmware/test_sketch.py` lo compila con g++ y compara su salida
 con el dominio milisegundo a milisegundo.
 
+## Placas y subida del sketch
+
+`dominio/placas.py` lista las placas admitidas (`PLACAS`: id, nombre, `fqbn` y núcleo de arduino-cli, y pistas para
+reconocerlas por la descripción USB). `hardware/subida.py` arma los comandos de `arduino-cli` y los ejecuta en un
+proceso aparte, entregando cada línea de salida; `hardware/enlace.describir_puertos()` da los puertos con su
+descripción. Para **añadir una placa**: una entrada en `PLACAS` (comprueba que los pines de `placa.py` tienen PWM
+en ella; `tests/dominio/test_placas.py` lo comprueba para las actuales).
+
 ## La ventana: `App` y sus mixins
 
 `ui/app.py` define `App`, que hereda de un mixin por cada responsabilidad. Todos comparten `self`
@@ -45,6 +53,7 @@ como una sola clase.
 | `vistas/cabecera.py` | Título, estado de conexión, pestañas, «Aplicar» y menú |
 | `vistas/luces.py` | Semáforo o protoboard, editor del LED elegido y animaciones |
 | `vistas/clima.py` | Medidor, humedad, avisos, semáforo térmico, gráfica y franja de alarma |
+| `vistas/terminal.py` | Pestaña «Terminal»: consola, lista de puertos, placa elegida y panel de subida |
 | `vistas/detalles.py` | Puerto, botón de conexión y registro de comunicación |
 | `vistas/ajustes.py` | Ventana de ajustes y cambio de tema (reconstruye la ventana) |
 | `controladores/conexion.py` | Buscar la placa, conectar y desconectar (en hilos, vía `cola_ui`) |
@@ -53,6 +62,7 @@ como una sola clase.
 | `controladores/secuencias.py` | Iniciar, pausar, seguir y detener animaciones |
 | `controladores/archivos.py` | Escenas y CSV (diálogos de archivo) |
 | `controladores/sensor.py` | Historial de lecturas y alarmas |
+| `controladores/terminal.py` | Comandos a mano y subir el sketch (hilo + `cola_ui`) |
 
 Regla práctica: si un método crea widgets va en `vistas/`; si decide qué hacer, en `controladores/`; si
 la decisión no necesita la ventana para nada, en `dominio/`.

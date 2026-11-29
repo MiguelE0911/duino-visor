@@ -79,6 +79,7 @@ def gui(monkeypatch, tmp_path):
     avisos = []
     mb = types.ModuleType("tkinter.messagebox")
     mb.showwarning = mb.showerror = mb.showinfo = lambda *a, **k: avisos.append(a)
+    mb.askyesno = lambda *a, **k: True
     fd = types.ModuleType("tkinter.filedialog")
     fd.asksaveasfilename = fd.askopenfilename = lambda **k: ""
     fnt = types.ModuleType("tkinter.font")
@@ -307,7 +308,9 @@ def test_cambiar_de_vista_no_pierde_la_configuracion(gui):
     assert app.vista_actual == "clima"
     app.mostrar_vista("semaforo")
     assert app.paneles["R"].v_modo.get() == "ON"
-    assert set(app.vistas) == {"semaforo", "clima"}
+    app.mostrar_vista("terminal")
+    assert app.vista_actual == "terminal"
+    assert set(app.vistas) == {"semaforo", "clima", "terminal"}
 
 
 # ------------------------------------------------------------------ interfaz nueva (luces, ritmos, tema)
@@ -357,9 +360,99 @@ def test_cambiar_tema_conserva_todo(gui):
     gui.v_tema.set("oscuro")
     gui.v_acento.set("violeta")
     assert T.tema_actual == "oscuro" and T.ACENTO == T.ACENTOS["violeta"][2]
-    assert preferencias.cargar() == {"tema": "oscuro", "acento": "violeta"}
+    assert preferencias.cargar() == {"tema": "oscuro", "acento": "violeta", "placa": "mega"}
     assert gui.aplicado is aplicado and gui.paneles["G"].v_modo.get() == "ON"
     assert list(gui.grafica.temperaturas)[-1] == 24.0                    # la gráfica nueva tiene el historial
     assert ("línea de prueba", "info") in gui._lineas_log
     gui.alternar_tema()
     assert T.tema_actual == "claro"
+
+
+# ------------------------------------------------------------------ terminal, puertos y subida del sketch
+def espiar_log(app):
+    lineas = []
+    original = app.log
+    app.log = lambda texto, etiqueta_="info": (lineas.append(texto), original(texto, etiqueta_))
+    return lineas
+
+
+def test_comando_manual_se_envia_y_la_respuesta_llega(gui):
+    lineas = espiar_log(gui)
+    gui.v_cmd.set("PING")
+    gui.enviar_manual()
+    assert "→ PING" in lineas and gui.v_cmd.get() == ""
+    assert esperar(gui, lambda: any("PONG" in x for x in lineas))
+
+
+def test_comando_manual_se_bloquea_sin_conexion_o_durante_aplicar(gui):
+    lineas = espiar_log(gui)
+    gui.paneles["R"].v_modo.set("ON")
+    gui.aplicar()
+    gui.v_cmd.set("STATUS")
+    gui.enviar_manual()
+    assert any("Espera a que termine Aplicar" in x for x in lineas)
+    assert esperar(gui, lambda: terminado(gui))
+    gui.desconectar()
+    gui.v_cmd.set("STATUS")
+    gui.enviar_manual()
+    assert any("No hay conexión" in x for x in lineas)
+
+
+def test_el_registro_se_ve_tambien_en_la_terminal(gui):
+    gui.log("hola terminal", "info")
+    assert ("hola terminal", "info") in gui._lineas_log
+    assert hasattr(gui, "txt_term") and hasattr(gui, "txt")
+
+
+def test_lista_de_puertos_elegir_y_adivinar_la_placa(gui, monkeypatch):
+    from duinovisor.hardware import enlace
+    from duinovisor.ui.controladores import conexion
+    infos = [enlace.PuertoInfo("COM16", "Arduino Mega 2560", True), enlace.PuertoInfo("COM4", "Arduino 101", True),
+             enlace.PuertoInfo("COM9", "USB-SERIAL CH340", True)]
+    monkeypatch.setattr(conexion, "describir_puertos", lambda: infos)
+    gui.actualizar_puertos()
+    assert [i.dispositivo for i in gui._puertos_info] == ["SIMULADOR", "COM16", "COM4", "COM9"]
+    gui._elegir_puerto(infos[0])
+    assert gui.v_puerto.get() == "COM16" and gui.v_placa.get() == "mega"
+    gui._elegir_puerto(infos[1])
+    assert gui.v_puerto.get() == "COM4" and gui.v_placa.get() == "101"
+    gui._elegir_puerto(infos[2])                                     # sin pista: la placa elegida no cambia
+    assert gui.v_puerto.get() == "COM9" and gui.v_placa.get() == "101"
+
+
+def test_la_placa_elegida_se_guarda_en_las_preferencias(gui):
+    from duinovisor.almacenamiento import preferencias
+    gui.v_placa.set("101")
+    assert preferencias.cargar()["placa"] == "101"
+    assert "Arduino 101" in gui.v_info_subida.get()
+
+
+def test_subir_rechaza_simulador_y_falta_de_cli(gui, monkeypatch):
+    from duinovisor.hardware import subida
+    lineas = espiar_log(gui)
+    gui.v_puerto.set("SIMULADOR")
+    gui.subir_sketch()
+    assert not gui.subiendo and any("no el simulador" in x for x in lineas)
+    gui.v_puerto.set("COM9")
+    monkeypatch.setattr(subida, "buscar_cli", lambda *a, **k: None)
+    gui.subir_sketch()
+    assert not gui.subiendo and any("arduino-cli" in x for x in lineas)
+
+
+def test_subir_desconecta_ejecuta_y_reconecta(gui, monkeypatch):
+    import sys as _sys
+
+    from duinovisor.hardware import subida
+    lineas = espiar_log(gui)
+    monkeypatch.setattr(subida, "buscar_cli", lambda *a, **k: "fake-cli")
+    pasos = [("Paso uno", [_sys.executable, "-c", "print('hola desde el proceso')"])]
+    monkeypatch.setattr(subida, "armar_comandos", lambda *a, **k: pasos)
+    reconectado = []
+    monkeypatch.setattr(gui, "conectar", lambda: reconectado.append(True))
+    gui.after = lambda ms, fn=None, *a: fn() if fn is not None and fn != gui._ciclo else None
+    gui.v_puerto.set("COM9")
+    gui.subir_sketch()
+    assert gui.subiendo and not gui.enlace.conectado              # el puerto quedó libre para subir
+    assert esperar(gui, lambda: not gui.subiendo, 10)
+    assert any("hola desde el proceso" in x for x in lineas) and any("Listo" in x for x in lineas)
+    assert reconectado == [True]

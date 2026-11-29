@@ -1,7 +1,8 @@
 """Ventana de DuinoVisor (Tkinter): une vistas y controladores.
 
-Dos vistas: «Luces» (el semáforo, o la protoboard, en el centro; al hacer clic en una luz se edita en el
-panel de la derecha) y «Clima» (temperatura, humedad, gráfica, avisos y semáforo térmico). Lo técnico
+Tres vistas: «Luces» (el semáforo, o la protoboard, en el centro; al hacer clic en una luz se edita en el
+panel de la derecha), «Clima» (temperatura, humedad, gráfica, avisos y semáforo térmico) y «Terminal»
+(consola, puertos, placa y subida del sketch). Lo técnico
 (puerto, registro, milisegundos, PWM) queda detrás de «Mostrar detalles».
 
 El semáforo, la protoboard y los chips espejan lo que hace el Arduino: se calculan con el mismo modelo que el
@@ -25,6 +26,7 @@ from typing import Optional
 from duinovisor.almacenamiento import preferencias
 from duinovisor.dominio.alarmas import Alarma
 from duinovisor.dominio.leds import COLORES
+from duinovisor.dominio.placas import placa_por_id
 from duinovisor.dominio.protocolo import Aplicado, Paso, interpretar, plan
 from duinovisor.dominio.secuencias import SecuenciaLocal
 from duinovisor.hardware.enlace import Enlace
@@ -37,17 +39,19 @@ from duinovisor.ui.controladores.envio import EnvioMixin
 from duinovisor.ui.controladores.espejo import EspejoMixin, apagados
 from duinovisor.ui.controladores.secuencias import SecuenciasMixin
 from duinovisor.ui.controladores.sensor import SensorMixin
+from duinovisor.ui.controladores.terminal import TerminalMixin
 from duinovisor.ui.estado_led import LedUI
 from duinovisor.ui.vistas.ajustes import AjustesMixin
 from duinovisor.ui.vistas.cabecera import CabeceraMixin
 from duinovisor.ui.vistas.clima import ClimaMixin
 from duinovisor.ui.vistas.detalles import DetallesMixin
 from duinovisor.ui.vistas.luces import LucesMixin
+from duinovisor.ui.vistas.terminal import TerminalVistaMixin
 from duinovisor.ui.widgets.grafica import MAX_LECTURAS
 
 
-class App(CabeceraMixin, LucesMixin, ClimaMixin, DetallesMixin, AjustesMixin,
-          ConexionMixin, EnvioMixin, EspejoMixin, SecuenciasMixin, ArchivosMixin, SensorMixin, tk.Tk):
+class App(CabeceraMixin, LucesMixin, ClimaMixin, TerminalVistaMixin, DetallesMixin, AjustesMixin,
+          ConexionMixin, EnvioMixin, EspejoMixin, SecuenciasMixin, ArchivosMixin, SensorMixin, TerminalMixin, tk.Tk):
     def __init__(self, demo: bool = False):
         super().__init__()
         T.ESCALA = self._escala()
@@ -85,6 +89,9 @@ class App(CabeceraMixin, LucesMixin, ClimaMixin, DetallesMixin, AjustesMixin,
         self._construido = False
         self._ventana_ajustes = None
         self._bloqueo_editor = None
+        self.subiendo = False                        # hay una subida de sketch en curso
+        self._proceso = None
+        self._puertos_info: list = []                # lo que muestra la lista de puertos de «Terminal»
 
         self._crear_variables()
         self._estilo()
@@ -120,6 +127,10 @@ class App(CabeceraMixin, LucesMixin, ClimaMixin, DetallesMixin, AjustesMixin,
         self.v_estado = tk.StringVar(value="Sin conexión")
         self.v_pendiente = tk.StringVar(value="")
         self.v_puerto = tk.StringVar()
+        self.v_placa = tk.StringVar(value=placa_por_id(self.prefs.get("placa", "")).id)
+        self.v_cmd = tk.StringVar()                                # comando a mano de la terminal
+        self.v_cli = tk.StringVar()
+        self.v_info_subida = tk.StringVar()
         self.v_sem = tk.StringVar(value="Sin conexión")
         self.v_titulo_editor = tk.StringVar(value=NOMBRE_LUZ[ORDEN_SEMAFORO[0]])
         self.v_bloqueo = tk.StringVar(value="")
@@ -147,6 +158,8 @@ class App(CabeceraMixin, LucesMixin, ClimaMixin, DetallesMixin, AjustesMixin,
             v.trace_add("write", lambda *_: self._cambio_seq())
         for v in (self.v_dht, self.v_termo, self.v_tmin, self.v_tmax):
             v.trace_add("write", lambda *_: self.al_cambiar())
+        self.v_placa.trace_add("write", lambda *_: self._cambio_placa())
+        self.v_puerto.trace_add("write", lambda *_: self._cambio_puerto())
 
     # ------------------------------------------------------------------ interfaz
     def _estilo(self):
@@ -194,6 +207,7 @@ class App(CabeceraMixin, LucesMixin, ClimaMixin, DetallesMixin, AjustesMixin,
         self.vistas = {}
         self._construir_luces(cuerpo)
         self._construir_clima(cuerpo)
+        self._construir_terminal(cuerpo)
         self._construir_detalles()
 
         self._construido = True
@@ -209,7 +223,7 @@ class App(CabeceraMixin, LucesMixin, ClimaMixin, DetallesMixin, AjustesMixin,
         self._texto_sem = None
 
     def mostrar_vista(self, nombre: str):
-        """Cambia entre Luces (semaforo) y Clima. No toca nada de lo aplicado en el Arduino."""
+        """Cambia entre Luces (semaforo), Clima y Terminal. No toca nada de lo aplicado en el Arduino."""
         if self.v_vista.get() != nombre:
             self.v_vista.set(nombre)
             return
@@ -303,6 +317,7 @@ class App(CabeceraMixin, LucesMixin, ClimaMixin, DetallesMixin, AjustesMixin,
 
     def _cerrar(self):
         try:
+            self.cancelar_subida()
             self._detener_arduino()
             self.enlace.cerrar()
         finally:

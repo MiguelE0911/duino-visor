@@ -26,16 +26,17 @@ duino-visor/
 │   │   ├── secuencias.py       tabla de animaciones y su copia local
 │   │   ├── termometro.py       semáforo térmico con histéresis
 │   │   ├── alarmas.py          alarmas por máximo/mínimo con histéresis
-│   │   └── placa.py            catálogo de componentes: cada LED (letra, pin, color) y el DHT11
-│   ├── hardware/               enlace.py (puerto serie, autodetección) y simulador.py
+│   │   ├── placa.py            catálogo de componentes: cada LED (letra, pin, color) y el DHT11
+│   │   └── placas.py           placas Arduino admitidas (Arduino 101, Mega 2560): cómo compilarlas y reconocerlas
+│   ├── hardware/               enlace.py (puerto serie, autodetección), subida.py (arduino-cli) y simulador.py
 │   ├── almacenamiento/         escenas.py, exportar.py (CSV) y preferencias.py
 │   └── ui/                     única capa con Tkinter
 │       ├── app.py              App: une vistas y controladores, bucle y recepción
 │       ├── tema.py             temas claro/oscuro, acentos y tipografía
 │       ├── constantes.py       textos y ajustes compartidos de la ventana
 │       ├── estado_led.py       variables editables de cada LED
-│       ├── vistas/             cabecera, luces, clima, detalles, ajustes (crean widgets)
-│       ├── controladores/      conexión, envío, espejo, secuencias, archivos, sensor
+│       ├── vistas/             cabecera, luces, clima, terminal, detalles, ajustes (crean widgets)
+│       ├── controladores/      conexión, envío, espejo, secuencias, archivos, sensor, terminal
 │       └── widgets/            base, contenedores, botones, controles, luces, indicadores,
 │                               grafica y protoboard (dibujados en Canvas)
 ├── firmware/control_leds/      sketch (carpeta y archivo con el mismo nombre, como pide el IDE)
@@ -58,10 +59,29 @@ python -m duinovisor            # con la placa: se conecta sola
 
 Cargar el sketch: en el IDE de Arduino instala el paquete de placas **Intel Curie Boards** (para el Arduino 101) y
 las librerías **DHT sensor library** y **Adafruit Unified Sensor**; abre `firmware/control_leds/control_leds.ino`,
-elige la placa (*Arduino 101*, o *Arduino UNO*) y sube.
+elige la placa (*Arduino 101*, *Arduino Mega 2560* o *Arduino UNO*) y sube.
 La app solo funciona con este sketch cargado: con otro (por ejemplo un ejemplo de la librería DHT11) la placa
 no responde a `PING`, la autodetección falla y las órdenes quedan «sin respuesta».
 Cierra el Monitor Serie antes de abrir la app (el puerto solo lo puede usar un programa).
+
+### Desde la propia app: pestaña «Terminal»
+
+La tercera pestaña reúne lo técnico para no depender del IDE:
+
+- **Puertos y placa**: lista los puertos serie con su descripción (por ejemplo «Arduino Mega 2560»). Al hacer
+  clic en uno se elige y, si la descripción lo delata, se adivina la placa; si no (un clon con chip CH340 se
+  llama solo «USB-SERIAL CH340»), eliges a mano entre **Mega 2560 (Elegoo)** y **Arduino 101**. La placa
+  elegida se recuerda para la próxima vez.
+- **Subir el sketch**: compila `firmware/control_leds/control_leds.ino` para la placa elegida y lo sube al
+  puerto elegido, mostrando lo que imprime el compilador. La app se desconecta antes de subir (el puerto tiene
+  que quedar libre) y vuelve a conectar al terminar. Usa [arduino-cli](https://arduino.github.io/arduino-cli/latest/installation/):
+  en Windows, descarga el `.zip`, extrae `arduino-cli.exe` y déjalo en la carpeta del proyecto o en el PATH.
+  La primera vez instala el núcleo de la placa y la librería DHT, así que hace falta internet.
+  La Arduino 101 puede reaparecer con otro número de COM después de subir: si no reconecta sola,
+  pulsa actualizar en «Puertos y placa» y elige el puerto de nuevo.
+- **Terminal**: la consola con todo lo que se envía y recibe, y una línea para mandar comandos a mano
+  (`PING`, `STATUS`, `LED G ON 200`, ...). Estos comandos no pasan por «Aplicar»: la placa los ejecuta, pero los
+  controles de la ventana no los reflejan.
 
 Probar a mano desde el Monitor Serie (9600 baudios, "Nueva línea"): `PING`, `LED G ON 128`,
 `LED Y BLINK 255 500 250`, `LED R FADE 200 2000`, `DHT 2000`, `TERMO 22 28`, `SEQ VIAL`, `SEQ PAUSA`,
@@ -79,7 +99,8 @@ Probar a mano desde el Monitor Serie (9600 baudios, "Nueva línea"): `PING`, `LE
 | DHT11 GND | GND | directo |
 
 Sensor suelto de 4 patas: la tercera no se conecta. En el Arduino 101 solo 3, 5, 6 y 9 tienen PWM (10 y 11 no),
-por eso los LEDs van en 3, 5 y 6. Montaje comprobado con la placa real.
+por eso los LEDs van en 3, 5 y 6; esos mismos pines también tienen PWM en la Mega 2560, así que el mismo
+montaje sirve para las dos placas (una prueba lo comprueba). Montaje comprobado con la placa real (Arduino 101).
 
 ### Añadir un LED
 
