@@ -123,6 +123,8 @@ contrato: `tests/firmware/` comprueba que sus tablas y su placa simulada coincid
 app.js ──► envio.js ──► protocolo.js ──► catalogo.js
    │                         ▲
    ├──► vistas/luces.js ──► luces.js         (pantalla Luces y qué cambia cada gesto)
+   │        └──► vistas/semaforo.js          (semáforo 3D en SVG)
+   ├──► vistas/ajustes.js, tema.js           (pantalla Ajustes: tema y color de acento)
    ├──► vistas/clima.js ──► clima.js         (pantalla Clima: avisos, frecuencia, zona, gráfica, CSV)
    ├──► preferencias.js                      (lo que se recuerda en el celular)
    ├──► sw.js ──► fuera-de-linea.js          (service worker: abrir sin internet)
@@ -140,7 +142,10 @@ app.js ──► envio.js ──► protocolo.js ──► catalogo.js
 | `envio.js` | Una orden a la vez, espera su `OK`/`ERR`/`PONG`, un reintento; recoge las líneas `STATE` | No |
 | `simulador.js` | `PlacaSimulada` (responde como el sketch) y `TransporteDemo` | No |
 | `transporte.js` | Web Bluetooth: elegir la placa, notificaciones, escribir en trozos, reconectar con esperas crecientes | Sí |
-| `vistas/luces.js` | Crea y pinta la pantalla Luces: tarjeta por LED (interruptor, modo, brillo, ritmo) y «Todas a la vez» (encender/apagar, animaciones, velocidad de `VELOCIDADES_MOVIL`, sin acelerar; pausa) | Sí |
+| `vistas/luces.js` | Crea y pinta la pantalla Luces: «Tus luces» (semáforo, qué las controla, encender/apagar todas), tarjeta por LED (interruptor, modo, brillo, ritmo) y animaciones (velocidad de `VELOCIDADES_MOVIL`, sin acelerar; pausa) | Sí |
+| `vistas/semaforo.js` | Semáforo 3D en SVG con la geometría de `SemaforoVirtual` del escritorio; cada luz es un botón y su brillo, la variable CSS `--nivel` | Sí |
+| `vistas/ajustes.js` | Tarjeta «Apariencia» de Ajustes: tema y muestras de acento (la conexión y «Acerca de» están en `index.html`) | Sí |
+| `tema.js` | Paletas y acentos (espejo de `ui/tema.py`, comprobado por `test_contrato.py`), «auto» según el sistema y las variables CSS que pone `app.js` en `<html>` | No |
 | `clima.js` | `Alarma` (espejo de `dominio/alarmas.py`), frecuencia deducida de las lecturas (`periodoEstimado`), zona del semáforo térmico según `STATUS` (`zonaDeLeds`), puntos de la gráfica y contorno de la gota (espejo de `grafica.py` e `indicadores.py`) y CSV (mismo formato que `exportar.py`) | No |
 | `fuera-de-linea.js` | `VERSION` y `ARCHIVOS`: lo que guarda el service worker (las pruebas exigen que esté cada archivo de `js/`, `css/` e `iconos/`) | No |
 | `sw.js` (fuera de `js/`) | Service worker de tipo módulo: guarda `ARCHIVOS` al instalarse; luego «primero la red» (`cache: "no-cache"`, límite de 4 s) y, sin red, lo guardado | Sí (es el worker) |

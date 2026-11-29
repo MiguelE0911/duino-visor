@@ -11,6 +11,8 @@ import {
 } from "./protocolo.js";
 import { TransporteDemo } from "./simulador.js";
 import { TransporteBle, motivoSinBluetooth } from "./transporte.js";
+import { ACENTO_POR_DEFECTO, TEMA_POR_DEFECTO, acentoValido, resolverTema, temaValido, variables } from "./tema.js";
+import { crearVistaApariencia } from "./vistas/ajustes.js";
 import { crearVistaClima } from "./vistas/clima.js";
 import { crearVistaLuces } from "./vistas/luces.js";
 
@@ -60,17 +62,47 @@ const app = {
   // recordado y hay que mirar la placa tras la primera lectura. `objetivo`: lo que se está enviando.
   termo: { ...prefs.termo, zona: -1, vistoDato: false, porConfirmar: false, enviando: false, objetivo: null },
   avisos: prefs.avisos,
+  apariencia: {
+    tema: temaValido(prefs.apariencia.tema) ? prefs.apariencia.tema : TEMA_POR_DEFECTO,
+    acento: acentoValido(prefs.apariencia.acento) ? prefs.apariencia.acento : ACENTO_POR_DEFECTO,
+  },
+  visible: "conexion", // pantalla que se ve ahora
+  enPantallas: false,  // conectada: se ven las pestañas
   alarmaT: new Alarma("Temperatura", " °C"),
   alarmaH: new Alarma("Humedad", " %"),
   lenta: false,        // la placa dejó de contestar (el Bluetooth del 101 a veces se congela unos segundos)
   pantalla: "luces",
   vista: null,
   vistaClima: null,
+  vistaAjustes: null,
 };
 
 function guardarPrefs() {
   const { activo, tmin, tmax } = app.termo;
-  guardarPrefsEn(almacen, { termo: { activo, tmin, tmax }, avisos: app.avisos });
+  guardarPrefsEn(almacen, { termo: { activo, tmin, tmax }, avisos: app.avisos, apariencia: app.apariencia });
+}
+
+// ---------------------------------------------------------------- apariencia
+// Tema y acento como el escritorio (js/tema.js). «Automático» sigue al modo del celular, también si cambia
+// con la app abierta.
+const sistemaOscuro = matchMedia("(prefers-color-scheme: dark)");
+
+function aplicarApariencia() {
+  const { tema, acento } = app.apariencia;
+  const paleta = resolverTema(tema, sistemaOscuro.matches);
+  const raiz = document.documentElement;
+  raiz.setAttribute("data-tema", paleta);
+  const colores = variables(paleta, acento);
+  for (const [nombre, valor] of Object.entries(colores)) raiz.style.setProperty(nombre, valor);
+  $("meta-tema").setAttribute("content", colores["--superficie"]);   // barra del sistema, del color de la cabecera
+  $("btn-tema").setAttribute("aria-label", paleta === "oscuro" ? "Cambiar a tema claro" : "Cambiar a tema oscuro");
+  app.vistaAjustes?.pintar({ tema, acento, paleta });
+}
+
+function cambiarApariencia(cambios) {
+  app.apariencia = { ...app.apariencia, ...cambios };
+  guardarPrefs();
+  aplicarApariencia();
 }
 
 // ---------------------------------------------------------------- conexión
@@ -374,10 +406,9 @@ function alLinea(linea) {
 
 // ---------------------------------------------------------------- pantalla
 function mostrarConectado(si) {
-  $("pantalla-conexion").hidden = si;
+  app.enPantallas = si;
   $("pestanas").hidden = !si;
-  $("detalles").hidden = !si;
-  irA(si ? app.pantalla : null);
+  mostrar(si ? app.pantalla : "conexion");
   if (!si) {
     Object.assign(app, { leds: {}, pendiente: {}, previa: {}, seqInfo: null });
     app.seq.detener();
@@ -390,35 +421,49 @@ function mostrarConectado(si) {
   }
 }
 
-function irA(pantalla) {
-  if (pantalla) app.pantalla = pantalla;
-  for (const nombre of ["luces", "clima"]) $(`pantalla-${nombre}`).hidden = pantalla !== nombre;
+// Muestra una pantalla: "conexion", "luces", "clima" o "ajustes". Ajustes también se abre sin placa (desde la
+// pantalla de conexión, con «Volver»); entonces no muestra la tarjeta de la conexión.
+const PANTALLAS = ["conexion", "luces", "clima", "ajustes"];
+function mostrar(nombre) {
+  for (const p of PANTALLAS) $(`pantalla-${p}`).hidden = p !== nombre;
   for (const b of document.querySelectorAll(".pestana")) {
-    if (b.dataset.pantalla === pantalla) b.setAttribute("aria-current", "page");
+    if (b.dataset.pantalla === nombre) b.setAttribute("aria-current", "page");
     else b.removeAttribute("aria-current");
   }
+  if (nombre !== app.visible) window.scrollTo(0, 0);
+  app.visible = nombre;
+  $("btn-volver").hidden = !(nombre === "ajustes" && !app.enPantallas);
+  $("tarjeta-detalles").hidden = !app.enPantallas;
+}
+
+// Una pestaña (con la placa conectada): se recuerda para volver a ella al reconectar.
+function irA(pantalla) {
+  app.pantalla = pantalla;
+  mostrar(pantalla);
+}
+
+// «Control manual», «Animación: …» o «Semáforo térmico: …», para la tarjeta «Tus luces».
+function modoLuces() {
+  const seq = app.seqInfo;
+  if (seq) return `Animación: ${NOMBRES_SEQ[seq.nombre] ?? seq.nombre}${seq.pausada ? " (en pausa)" : ""}`;
+  if (app.termo.activo) {
+    return `Semáforo térmico: ${app.termo.zona >= 0 ? NOMBRES_ZONA[app.termo.zona].toLowerCase() : "esperando una lectura"}`;
+  }
+  return "Control manual";
 }
 
 function pintarLuces() {
-  const seq = app.seqInfo;
-  const termo = app.termo.activo;
-  $("animacion-actual").hidden = !seq && !termo;
-  if (seq) $("animacion-actual").textContent = `Animación: ${NOMBRES_SEQ[seq.nombre] ?? seq.nombre}${seq.pausada ? " (en pausa)" : ""}`;
-  else if (termo) {
-    const zona = app.termo.zona >= 0 ? NOMBRES_ZONA[app.termo.zona].toLowerCase() : "esperando una lectura";
-    $("animacion-actual").textContent = `Semáforo térmico: ${zona}`;
-  }
   const cfg = {}, enviando = {};
   for (const { id } of LEDS) {
     cfg[id] = visible(id);
     enviando[id] = Boolean(app.pendiente[id]);
   }
-  app.vista.pintar({ cfg, enviando, seq, termo });
+  app.vista.pintar({ cfg, enviando, seq: app.seqInfo, termo: app.termo.activo, modo: modoLuces() });
 }
 
 // Brillo de cada bombilla en este instante, calculado desde lo confirmado (o lo que se está enviando).
 function animarLuces() {
-  if (app.pantalla === "luces" && app.transporte?.conectado) {
+  if (app.visible === "luces" && app.transporte?.conectado) {
     const ahora = performance.now();
     const brillos = app.seq.brillos(ahora);
     const niveles = {};
@@ -696,8 +741,14 @@ function registrar(texto, clase = "") {
 let temporizadorMensaje = null;
 function mostrarMensaje(texto, error = false) {
   const m = $("mensaje");
-  m.textContent = texto;
+  m.replaceChildren(
+    Object.assign(document.createElement("span"), { className: "mensaje-icono", textContent: error ? "!" : "✓" }),
+    Object.assign(document.createElement("span"), { textContent: texto }),
+  );
+  if (error) m.append(Object.assign(document.createElement("small"), { textContent: "Toca para cerrar" }));
   m.classList.toggle("error", error);
+  m.hidden = true;            // reinicia la animación de entrada
+  void m.offsetWidth;
   m.hidden = false;
   clearTimeout(temporizadorMensaje);
   temporizadorMensaje = setTimeout(() => { m.hidden = true; }, error ? 7000 : 3500);
@@ -707,6 +758,19 @@ function mostrarMensaje(texto, error = false) {
 function iniciar() {
   app.vista = crearVistaLuces($("vista-luces"), accionesLuces);
   app.vistaClima = crearVistaClima($("vista-clima"), accionesClima);
+  app.vistaAjustes = crearVistaApariencia($("vista-ajustes"), {
+    tema: (tema) => cambiarApariencia({ tema }),
+    acento: (acento) => cambiarApariencia({ acento }),
+  });
+  aplicarApariencia();
+  sistemaOscuro.addEventListener("change", () => { if (app.apariencia.tema === "auto") aplicarApariencia(); });
+  // Luna o sol: pasa al tema contrario del que se ve (deja de ser automático).
+  $("btn-tema").addEventListener("click", () => {
+    cambiarApariencia({ tema: document.documentElement.getAttribute("data-tema") === "oscuro" ? "claro" : "oscuro" });
+  });
+  $("btn-ir-ajustes").addEventListener("click", () => mostrar("ajustes"));
+  $("btn-volver").addEventListener("click", () => mostrar("conexion"));
+  mostrar("conexion");
   pintarLuces();
   pintarClima();
   const motivo = motivoSinBluetooth();

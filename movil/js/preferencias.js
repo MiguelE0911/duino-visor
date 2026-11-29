@@ -9,6 +9,7 @@ const CLAVE = "duinovisor";
 export const POR_DEFECTO = {
   termo: { activo: false, tmin: 22, tmax: 28 },
   avisos: { activos: false, tmax: 30, hmax: 70 },
+  apariencia: { tema: "auto", acento: "azul" },   // valores de js/tema.js (app.js comprueba que existan)
 };
 
 const esObjeto = (v) => v !== null && typeof v === "object" && !Array.isArray(v);

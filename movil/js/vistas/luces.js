@@ -1,17 +1,19 @@
-// Pantalla «Luces»: una tarjeta por LED (interruptor, modo, brillo y ritmo) y la tarjeta «Todas a la vez»
-// (encender o apagar todas y las animaciones). Solo crea y pinta elementos: lo que pasa al tocar lo decide
+// Pantalla «Luces»: arriba «Tus luces» (semáforo 3D, qué las controla y encender o apagar todas); debajo una
+// tarjeta por LED (interruptor, modo, brillo y ritmo) y las animaciones. Tocar una luz del semáforo abre su tarjeta. Solo crea y pinta elementos: lo que pasa al tocar lo decide
 // app.js con las funciones puras de luces.js.
 import { LEDS, NOMBRES_RITMO, NOMBRES_SEQ, SECUENCIAS, VELOCIDADES_MOVIL, ledPorId } from "../catalogo.js";
 import { conBrillo, conModo, conRitmo, estaEncendida } from "../luces.js";
 import { porcentaje, resumenLed, ritmoDe } from "../protocolo.js";
 import { crear, marcar, segmentado } from "./comunes.js";
+import { crearSemaforo } from "./semaforo.js";
 
 const MODOS_EDITOR = [["ON", "Fija"], ["BLINK", "Parpadea"], ["FADE", "Respira"]];
 
 // acciones: { cambiar(cfg), vistaPrevia(id, cfg|null), alternar(id), todas(encender),
 //             animacion(nombre, vel), pausar(), seguir(), detener() }
 // estado (en pintar): { cfg: {id: cfg}, enviando: {id: bool}, seq: {nombre, vel, pausada} | null,
-//                       termo: bool (el semáforo térmico manda en las luces) }
+//                       termo: bool (el semáforo térmico manda en las luces),
+//                       modo: "Control manual" | "Animación: …" | "Semáforo térmico: …" }
 export function crearVistaLuces(contenedor, acciones) {
   let estado = { cfg: {}, enviando: {}, seq: null, termo: false };
   let arrastrando = null; // id del LED cuyo brillo se está moviendo (no se pisa con lo que llega de la placa)
@@ -60,12 +62,7 @@ export function crearVistaLuces(contenedor, acciones) {
       crear("div", { clase: "campo" },
         crear("label", { clase: "campo-titulo", for: `brillo-${id}` }, "Brillo ", salidaBrillo), brillo),
       campoRitmo, avisoSeq);
-    abrir.addEventListener("click", () => {
-      const abrirla = editor.hidden;
-      for (const t of Object.values(tarjetas)) { t.editor.hidden = true; t.abrir.setAttribute("aria-expanded", "false"); }
-      editor.hidden = !abrirla;
-      abrir.setAttribute("aria-expanded", String(abrirla));
-    });
+    abrir.addEventListener("click", () => abrirLuz(editor.hidden ? id : null));
 
     const li = crear("li", { clase: "tarjeta luz", "data-id": id },
       crear("div", { clase: "luz-cabecera" }, abrir, interruptor), editor);
@@ -73,11 +70,38 @@ export function crearVistaLuces(contenedor, acciones) {
     tarjetas[id] = { li, bombilla, resumen, abrir, interruptor, modos, brillo, salidaBrillo, ritmos, campoRitmo, avisoSeq, editor };
   }
 
-  // ---------- todas a la vez
+  // Abre el editor de una luz (null: cierra todos) y la marca en el semáforo. Desde el semáforo, además, la
+  // tarjeta se desplaza a la vista.
+  function abrirLuz(id, { desplazar = false } = {}) {
+    for (const [otro, t] of Object.entries(tarjetas)) {
+      t.editor.hidden = otro !== id;
+      t.abrir.setAttribute("aria-expanded", String(otro === id));
+      t.li.classList.toggle("abierta", otro === id);
+    }
+    semaforo.marcar(id);
+    if (id && desplazar) {
+      const quieto = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      tarjetas[id].li.scrollIntoView({ behavior: quieto ? "auto" : "smooth", block: "center" });
+    }
+  }
+
+  // ---------- tus luces: semáforo, qué las controla y todas a la vez
+  const semaforo = crearSemaforo((id) => {
+    const abierta = !tarjetas[id].editor.hidden;
+    abrirLuz(abierta ? null : id, { desplazar: !abierta });
+  });
+  const tituloModo = crear("p", { clase: "modo-titulo", texto: "Control manual" });
+  const ayudaModo = crear("p", { clase: "nota", texto: "" });
   const btnTodasOn = crear("button", { type: "button", clase: "boton boton-secundario", texto: "Encender todas" });
   const btnTodasOff = crear("button", { type: "button", clase: "boton boton-secundario", texto: "Apagar todas" });
   btnTodasOn.addEventListener("click", () => acciones.todas(true));
   btnTodasOff.addEventListener("click", () => acciones.todas(false));
+  const tusLuces = crear("section", { clase: "tarjeta tus-luces", "aria-labelledby": "titulo-tus-luces" },
+    crear("div", { clase: "semaforo-marco" }, semaforo.el),
+    crear("div", { clase: "tus-luces-lado" },
+      crear("h3", { id: "titulo-tus-luces", texto: "Tus luces" }),
+      tituloModo, ayudaModo,
+      crear("div", { clase: "botones-todas" }, btnTodasOn, btnTodasOff)));
 
   // Velocidad: solo tres opciones y ninguna más rápida que la normal (ver VELOCIDADES_MOVIL en catalogo.js).
   const velocidad = segmentado("Velocidad", VELOCIDADES_MOVIL.map(([v, texto]) => [String(v), texto]), (valor) => {
@@ -112,21 +136,27 @@ export function crearVistaLuces(contenedor, acciones) {
   const controlesSeq = crear("div", { clase: "fila-botones" }, btnPausa, btnDetener);
 
   const conjunto = crear("section", { clase: "tarjeta conjunto", "aria-labelledby": "titulo-conjunto" },
-    crear("h3", { id: "titulo-conjunto", texto: "Todas a la vez" }),
-    crear("div", { clase: "fila-botones" }, btnTodasOn, btnTodasOff),
-    crear("h4", { texto: "Animaciones" }),
+    crear("div", {},
+      crear("h3", { id: "titulo-conjunto", texto: "Animaciones" }),
+      crear("p", { clase: "nota", texto: "Todas las luces cambian solas siguiendo un patrón." })),
     grupoSeq,
     crear("div", { clase: "campo" }, crear("span", { clase: "campo-titulo", texto: "Velocidad" }), velocidad),
     controlesSeq,
     crear("p", { clase: "nota", texto: "Por Bluetooth, al cambiar de animación la placa a veces tarda unos segundos en responder. "
       + "Si pasa, espera un momento: no hace falta volver a tocar." }));
 
-  contenedor.append(lista, conjunto);
+  contenedor.append(tusLuces, lista, conjunto);
 
   return {
     pintar(nuevo) {
       estado = nuevo;
       const seq = estado.seq;
+      tituloModo.textContent = estado.modo ?? "Control manual";
+      tusLuces.classList.toggle("automatica", Boolean(seq || estado.termo));
+      ayudaModo.textContent = seq ? "La animación mueve las luces. Si tocas una, se detiene."
+        : estado.termo ? "Las luces muestran la temperatura. Si tocas una, el semáforo se apaga."
+          : "Toca una luz del semáforo o de la lista para elegir qué hace.";
+      semaforo.describir(Object.fromEntries(Object.entries(estado.cfg).map(([id, cfg]) => [id, resumenLed(cfg)])));
       for (const [id, t] of Object.entries(tarjetas)) {
         const cfg = estado.cfg[id];
         if (!cfg) continue;
@@ -162,6 +192,7 @@ export function crearVistaLuces(contenedor, acciones) {
     // niveles: {id: 0..1} del brillo de cada bombilla en este instante
     animar(niveles) {
       for (const [id, t] of Object.entries(tarjetas)) t.bombilla.style.setProperty("--nivel", (niveles[id] ?? 0).toFixed(3));
+      semaforo.animar(niveles);
     },
   };
 }

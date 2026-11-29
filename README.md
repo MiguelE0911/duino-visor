@@ -90,10 +90,10 @@ node pruebas/herramientas/iconos.mjs   # rehace los íconos PNG si cambias icono
 - **Buscar placa** abre la lista de Bluetooth del navegador: elige `DuinoVisor`. Si la señal se pierde, la app
   reintenta sola y lo avisa arriba.
 - **Probar sin placa** usa una placa simulada que responde igual que el sketch.
-- **Luces:** cada luz tiene su interruptor; al tocarla se abren el modo (fija, parpadea, respira), el brillo y
-  el ritmo. Abajo, «Todas a la vez»: encender o apagar todas y las animaciones con su velocidad (muy lenta,
-  lenta o normal: desde el celular no se aceleran, porque el Bluetooth del 101 se trababa), pausa y
-  detener. Cada cambio se envía al momento; si tocas rápido, en la fila solo queda el último cambio de cada luz.
+- **Luces:** arriba, el **semáforo 3D** (como el del escritorio), qué controla las luces y encender o apagar
+  todas; tocar una luz del semáforo abre su tarjeta. Cada luz tiene su interruptor; al tocarla se abren el modo
+  (fija, parpadea, respira), el brillo y el ritmo. Abajo, las animaciones con su velocidad (muy lenta, lenta o
+  normal: desde el celular no se aceleran, porque el Bluetooth del 101 se trababa), pausa y detener. Cada cambio se envía al momento; si tocas rápido, en la fila solo queda el último cambio de cada luz.
 - **Clima:** termómetro y gota que se llena, gráfica de las últimas 60 lecturas y cada cuánto mide el sensor
   (2 s a 1 min; desde el celular no se baja de 2 s para no cargar el Bluetooth). También el **semáforo según la
   temperatura** (interruptor y umbrales con botones − y +; lo decide la placa), **avisos** por temperatura o
@@ -104,7 +104,10 @@ node pruebas/herramientas/iconos.mjs   # rehace los íconos PNG si cambias icono
 - **Probar un enlace malo sin placa:** `?pausa=30&perdida=0.1` en la dirección hace que la placa de
   demostración entregue un trozo cada 30 ms y pierda el 10 %. «Mostrar detalles» cuenta los mensajes perdidos y
   «Copiar registro» copia todo lo enviado y recibido, con su tiempo, para revisar un problema.
-- En **Mostrar detalles** están el registro de mensajes y un campo para enviar órdenes a mano.
+- **Ajustes:** tema Automático (sigue al celular), Claro u Oscuro y los mismos 5 colores de acento que el
+  escritorio (también la luna o el sol de la cabecera cambia el tema); la conexión con **Desconectar** y, en
+  **Mostrar detalles**, el registro de mensajes y un campo para enviar órdenes a mano; y «Acerca de». La
+  apariencia también se abre sin placa, desde la pantalla de conexión.
 - Puede usarse a la vez que el escritorio por USB; cada uno recibe sus respuestas y los dos, las lecturas.
   La app vuelve a leer el estado de la placa cada 5 s para enterarse de los cambios hechos desde la PC.
 
@@ -286,9 +289,9 @@ secuencia en marcha, la app envía `SEQ OFF` antes. El semáforo térmico, en ca
 
 ```bash
 pip install -e ".[pruebas]"
-python -m pytest -q             # 180 pruebas
+python -m pytest -q             # 181 pruebas
 ruff check duinovisor tests     # lint (reglas fijadas en pyproject.toml)
-cd movil && node --test         # 67 pruebas de la app del celular
+cd movil && node --test         # 72 pruebas de la app del celular
 ```
 
 Las pruebas de comportamiento del sketch (`tests/firmware/test_sketch.py`) compilan el `.ino` con **g++** contra un

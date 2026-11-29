@@ -28,10 +28,13 @@ export const ARCHIVOS = [
   "js/preferencias.js",
   "js/protocolo.js",
   "js/simulador.js",
+  "js/tema.js",
   "js/transporte.js",
+  "js/vistas/ajustes.js",
   "js/vistas/clima.js",
   "js/vistas/comunes.js",
   "js/vistas/luces.js",
+  "js/vistas/semaforo.js",
 ];
 
 export const nombreCache = (version = VERSION) => `duinovisor-${version}`;

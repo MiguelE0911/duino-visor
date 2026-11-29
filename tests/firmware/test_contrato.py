@@ -100,3 +100,26 @@ def test_movil_mismas_animaciones_y_semaforo(catalogo_movil):
     esperado = [{"color": z.color, "modo": z.modo, "brillo": z.brillo,
                  **({"on_ms": z.on_ms, "off_ms": z.off_ms} if z.modo == "BLINK" else {})} for z in LUZ_DE_ZONA]
     assert zonas == esperado
+
+
+# ------------------------------------------------ la app del celular (movil/js/tema.js) usa los mismos colores
+def test_movil_mismos_colores_que_el_escritorio():
+    """Paletas, acentos y los colores derivados (ACENTO_SUAVE, ACENTO_HOVER) iguales en el celular y en la PC."""
+    if shutil.which("node") is None:
+        pytest.skip("se necesita node")
+    from duinovisor.ui import tema as T
+
+    r = subprocess.run(["node", str(PUENTE), "tema"], capture_output=True, text=True, encoding="utf-8")
+    assert r.returncode == 0, r.stderr
+    movil = json.loads(r.stdout)
+    assert movil["PALETAS"] == T.PALETAS
+    assert {k: list(v) for k, v in T.ACENTOS.items()} == movil["ACENTOS"]
+    tema_antes, acento_antes = T.tema_actual, T.acento_actual
+    try:
+        for paleta in T.PALETAS:
+            for acento in T.ACENTOS:
+                T.aplicar(paleta, acento)
+                assert movil["derivados"][f"{paleta}/{acento}"] == \
+                    {"acento": T.ACENTO, "hover": T.ACENTO_HOVER, "suave": T.ACENTO_SUAVE}, (paleta, acento)
+    finally:
+        T.aplicar(tema_antes, acento_antes)
