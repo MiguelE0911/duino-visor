@@ -69,10 +69,25 @@ class PuertoInfo:
     descripcion: str          # «Arduino Mega 2560 (COM16)», «USB-SERIAL CH340», ...
     es_arduino: bool          # el fabricante USB es de los típicos de placas Arduino y clones
 
+    @property
+    def es_bluetooth(self) -> bool:
+        """Windows crea varios puertos «Standard Serial over Bluetooth link» que nunca son una placa."""
+        return "bluetooth" in self.descripcion.lower()
+
 
 def describir_puertos() -> list:
     """Los puertos de `listar_puertos()` con su descripción, para elegir a mano."""
     return [PuertoInfo(p.device, _limpiar(p.description, p.device), p.vid in VID_ARDUINO) for p in listar_puertos()]
+
+
+def puertos_a_mostrar(infos: list, elegido: str = "", maximo: int = 4) -> tuple:
+    """(los que se dibujan, cuántos se ocultan). Primero las placas Arduino y luego el resto; los de Bluetooth
+    y lo que no cabe se ocultan, salvo el puerto elegido, que siempre se ve."""
+    candidatos = [i for i in infos if not i.es_bluetooth or i.dispositivo == elegido]
+    candidatos.sort(key=lambda i: (i.dispositivo != elegido, not i.es_arduino))     # estable: conserva el orden
+    visibles = candidatos[:maximo]
+    visibles.sort(key=lambda i: infos.index(i))
+    return visibles, len(infos) - len(visibles)
 
 
 def _limpiar(descripcion: Optional[str], dispositivo: str) -> str:

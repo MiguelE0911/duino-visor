@@ -398,6 +398,14 @@ def test_comando_manual_se_bloquea_sin_conexion_o_durante_aplicar(gui):
     assert any("No hay conexión" in x for x in lineas)
 
 
+def test_comando_manual_con_simbolos_raros_da_un_aviso_claro(gui):
+    lineas = espiar_log(gui)
+    gui.v_cmd.set("LCD\u00bf")
+    gui.enviar_manual()
+    assert any("sin tilde" in x for x in lineas)
+    assert not any(x.startswith("\u2192") for x in lineas)         # ni siquiera se intentó enviar
+
+
 def test_el_registro_se_ve_tambien_en_la_terminal(gui):
     gui.log("hola terminal", "info")
     assert ("hola terminal", "info") in gui._lineas_log

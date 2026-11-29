@@ -4,6 +4,7 @@ from __future__ import annotations
 import tkinter as tk
 
 from duinovisor.dominio.placas import PLACAS, adivinar_placa
+from duinovisor.hardware.enlace import puertos_a_mostrar
 from duinovisor.ui import tema as T
 from duinovisor.ui.widgets.base import entrada, etiqueta
 from duinovisor.ui.widgets.botones import BotonIcono, BotonPildora, Segmentado
@@ -49,15 +50,15 @@ class TerminalVistaMixin:
         der = tk.Frame(vt, bg=T.FONDO)
         der.grid(row=0, column=1, sticky="nsew", padx=(px(7), 0))
         tpu = Tarjeta(der, "Puertos y placa", f)
-        tpu.pack(fill="x", pady=(0, px(14)))
+        tpu.pack(fill="x", pady=(0, px(12)))
         BotonIcono(tpu.extra, "refrescar", self.actualizar_puertos, 32).pack()
         self.lista_puertos = tk.Frame(tpu.contenido, bg=T.SUPERFICIE)
         self.lista_puertos.pack(fill="x")
-        etiqueta(tpu.contenido, "¿Qué placa es?", f, T.TAM_PEQ).pack(anchor="w", pady=(px(14), px(6)))
+        etiqueta(tpu.contenido, "¿Qué placa es?", f, T.TAM_PEQ).pack(anchor="w", pady=(px(10), px(6)))
         Segmentado(tpu.contenido, self.v_placa, [(p.id, p.nombre) for p in PLACAS], ancho=ANCHO_PANEL, columnas=1,
-                   alto_fila=34, fuente=f).pack(anchor="w")
+                   alto_fila=32, fuente=f).pack(anchor="w")
         self.b_power_t = BotonPildora(tpu.contenido, "Conectar", self.alternar_conexion, 130, 36, "relleno", f)
-        self.b_power_t.pack(anchor="w", pady=(px(14), 0))
+        self.b_power_t.pack(anchor="w", pady=(px(10), 0))
 
         tsk = Tarjeta(der, "Subir el sketch", f)
         tsk.pack(fill="x")
@@ -100,18 +101,22 @@ class TerminalVistaMixin:
                 anchor="w")
             return
         elegido = (self.v_puerto.get() or "").strip()
-        for info in self._puertos_info:
+        visibles, ocultos = puertos_a_mostrar(self._puertos_info, elegido)
+        for info in visibles:
             fondo = T.ACENTO_SUAVE if info.dispositivo == elegido else T.SUPERFICIE_2
             fila = tk.Frame(self.lista_puertos, bg=fondo, cursor="hand2")
-            fila.pack(fill="x", pady=(0, px(6)))
+            fila.pack(fill="x", pady=(0, px(5)))
             nombre = etiqueta(fila, info.dispositivo, f, T.TAM_CUERPO, T.TEXTO, fondo, negrita=True)
-            nombre.pack(side="left", padx=(px(10), px(8)), pady=px(7))
+            nombre.pack(side="left", padx=(px(10), px(8)), pady=px(6))
             detalle = info.descripcion or ("parece una placa Arduino" if info.es_arduino else "sin descripción")
             texto = etiqueta(fila, detalle, f, T.TAM_PEQ, T.TEXTO_2, fondo, wraplength=px(ANCHO_PANEL - 110),
                              justify="left")
-            texto.pack(side="left", pady=px(7))
+            texto.pack(side="left", pady=px(6))
             for w in (fila, nombre, texto):
                 w.bind("<Button-1>", lambda e, i=info: self._elegir_puerto(i))
+        if ocultos:
+            etiqueta(self.lista_puertos, f"{ocultos} puerto(s) más ocultos (Bluetooth u otros que no son la placa).",
+                     f, T.TAM_MINI, T.TEXTO_3, wraplength=px(ANCHO_PANEL), justify="left").pack(anchor="w")
 
     def _elegir_puerto(self, info):
         self.v_puerto.set(info.dispositivo)

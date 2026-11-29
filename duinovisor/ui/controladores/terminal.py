@@ -18,7 +18,10 @@ class TerminalMixin:
         texto = self.v_cmd.get().strip()
         if not texto:
             return
-        if self.subiendo:
+        if not texto.isascii():
+            self.log("Los comandos llevan solo letras sin tilde, números y espacios (revisa si escribiste algo "
+                     "como ¿, ¡ o ñ).", "err")
+        elif self.subiendo:
             self.log("Espera a que termine la subida.", "err")
         elif not self.enlace.conectado:
             self.log("No hay conexión. Conecta la placa primero.", "err")

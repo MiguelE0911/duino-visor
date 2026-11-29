@@ -62,6 +62,30 @@ def test_cancelar_antes_de_empezar():
     assert salida == ["Cancelado."]
 
 
+def _info(dispositivo, descripcion, es_arduino=False):
+    return enlace.PuertoInfo(dispositivo, descripcion, es_arduino)
+
+
+def test_puertos_a_mostrar_oculta_bluetooth_y_pone_primero_las_placas():
+    bt = "Standard Serial over Bluetooth link"
+    infos = [_info("COM10", bt), _info("COM3", bt), _info("COM9", "USB-SERIAL CH340"),
+             _info("COM16", "Arduino Mega 2560", True)]
+    visibles, ocultos = enlace.puertos_a_mostrar(infos)
+    assert [i.dispositivo for i in visibles] == ["COM9", "COM16"]          # se conserva el orden de la lista
+    assert ocultos == 2
+
+
+def test_puertos_a_mostrar_siempre_muestra_el_elegido_aunque_sea_bluetooth():
+    infos = [_info("COM10", "Standard Serial over Bluetooth link"), _info("COM16", "Arduino Mega 2560", True)]
+    assert [i.dispositivo for i in enlace.puertos_a_mostrar(infos, "COM10")[0]] == ["COM10", "COM16"]
+
+
+def test_puertos_a_mostrar_limita_la_cantidad_sin_perder_el_elegido():
+    infos = [_info(f"COM{n}", "USB Serial Device") for n in range(1, 8)]
+    visibles, ocultos = enlace.puertos_a_mostrar(infos, "COM7", maximo=3)
+    assert len(visibles) == 3 and "COM7" in [i.dispositivo for i in visibles] and ocultos == 4
+
+
 def test_describir_puertos(monkeypatch):
     class P:
         def __init__(self, device, description, vid):
