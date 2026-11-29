@@ -79,9 +79,14 @@ Probar a mano desde el Monitor Serie (9600 baudios, "Nueva línea"): `PING`, `LE
 ```bash
 cd movil
 python -m http.server 8000      # luego abrir http://localhost:8000 en Chrome o Edge
-node --test                     # pruebas de la app (Node 18 o más nuevo)
+node --test                     # pruebas de la app (Node 20 o más nuevo)
+node pruebas/herramientas/iconos.mjs   # rehace los íconos PNG si cambias iconos/*.svg (usa Edge o Chrome)
 ```
 
+- **Publicada** en https://miguele0911.github.io/duino-visor/ (se actualiza sola con cada push a `main` o
+  `app-movil`). **Instalar en este dispositivo**, en la pantalla de conexión, la deja como una app más, con su
+  ícono; instalada **abre aunque no haya internet** (el Bluetooth no lo necesita), gracias a `sw.js`, que la
+  guarda y, con internet, siempre pide primero lo último publicado.
 - **Buscar placa** abre la lista de Bluetooth del navegador: elige `DuinoVisor`. Si la señal se pierde, la app
   reintenta sola y lo avisa arriba.
 - **Probar sin placa** usa una placa simulada que responde igual que el sketch.
@@ -283,7 +288,7 @@ secuencia en marcha, la app envía `SEQ OFF` antes. El semáforo térmico, en ca
 pip install -e ".[pruebas]"
 python -m pytest -q             # 180 pruebas
 ruff check duinovisor tests     # lint (reglas fijadas en pyproject.toml)
-cd movil && node --test         # 61 pruebas de la app del celular
+cd movil && node --test         # 67 pruebas de la app del celular
 ```
 
 Las pruebas de comportamiento del sketch (`tests/firmware/test_sketch.py`) compilan el `.ino` con **g++** contra un

@@ -39,7 +39,7 @@ jobs:
       - name: Armar el sitio (solo lo que usa el navegador)
         run: |
           mkdir _site
-          cp -r movil/index.html movil/css movil/js movil/iconos _site/
+          cp -r movil/index.html movil/manifest.json movil/sw.js movil/css movil/js movil/iconos _site/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

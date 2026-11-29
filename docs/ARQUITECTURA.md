@@ -125,6 +125,7 @@ app.js ──► envio.js ──► protocolo.js ──► catalogo.js
    ├──► vistas/luces.js ──► luces.js         (pantalla Luces y qué cambia cada gesto)
    ├──► vistas/clima.js ──► clima.js         (pantalla Clima: avisos, frecuencia, zona, gráfica, CSV)
    ├──► preferencias.js                      (lo que se recuerda en el celular)
+   ├──► sw.js ──► fuera-de-linea.js          (service worker: abrir sin internet)
    ├──► transporte.js ──► lineas.js          (Bluetooth: el único módulo que lo toca)
    └──► simulador.js  ──► automatismos.js    (modo demo, con la misma interfaz que transporte.js)
 ```
@@ -141,11 +142,18 @@ app.js ──► envio.js ──► protocolo.js ──► catalogo.js
 | `transporte.js` | Web Bluetooth: elegir la placa, notificaciones, escribir en trozos, reconectar con esperas crecientes | Sí |
 | `vistas/luces.js` | Crea y pinta la pantalla Luces: tarjeta por LED (interruptor, modo, brillo, ritmo) y «Todas a la vez» (encender/apagar, animaciones, velocidad de `VELOCIDADES_MOVIL`, sin acelerar; pausa) | Sí |
 | `clima.js` | `Alarma` (espejo de `dominio/alarmas.py`), frecuencia deducida de las lecturas (`periodoEstimado`), zona del semáforo térmico según `STATUS` (`zonaDeLeds`), puntos de la gráfica y contorno de la gota (espejo de `grafica.py` e `indicadores.py`) y CSV (mismo formato que `exportar.py`) | No |
+| `fuera-de-linea.js` | `VERSION` y `ARCHIVOS`: lo que guarda el service worker (las pruebas exigen que esté cada archivo de `js/`, `css/` e `iconos/`) | No |
+| `sw.js` (fuera de `js/`) | Service worker de tipo módulo: guarda `ARCHIVOS` al instalarse; luego «primero la red» (`cache: "no-cache"`, límite de 4 s) y, sin red, lo guardado | Sí (es el worker) |
 | `preferencias.js` | Semáforo térmico y avisos en `localStorage`; como `almacenamiento/preferencias.py`, solo acepta valores del tipo por defecto y nunca lanza | No (el almacén se pasa) |
 | `vistas/comunes.js` | Crear elementos y SVG, segmentados, interruptores y botones − / + | Sí |
 | `vistas/clima.js` | Crea y pinta la pantalla Clima: termómetro y gota (SVG), gráfica, frecuencia (`PERIODOS_MOVIL`), semáforo, avisos y CSV | Sí |
 | `app.js` | Conexión, estado de la placa, acciones de Luces y Clima, avisos, detalles y órdenes a mano | Sí |
 
+- **Instalable y sin internet:** `manifest.json` (rutas relativas: sirve en `/duino-visor/` de GitHub Pages y en
+  `localhost`) e íconos PNG generados desde los SVG (`pruebas/herramientas/iconos.mjs`, con Edge o Chrome sin
+  ventana). `app.js` registra `sw.js` y muestra «Instalar en este dispositivo» cuando el navegador lo ofrece
+  (`beforeinstallprompt`). «Primero la red» evita que quede una versión vieja; el límite de 4 s evita esperar a una
+  red muy lenta. Instalada, abre y controla la placa sin internet, porque el Bluetooth no lo necesita.
 - **Transporte intercambiable:** `TransporteBle` y `TransporteDemo` tienen la misma interfaz (`conectar`,
   `escribir`, `desconectar`, `alLinea`, `alEstado`). Para una app nativa bastaría otro transporte.
 - **Al conectar** se envía `PING` (¿es nuestra placa?) y `STATUS`; luego `STATUS` cada 5 s mientras la página

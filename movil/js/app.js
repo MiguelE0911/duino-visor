@@ -738,6 +738,43 @@ function iniciar() {
   }, CADA_CUANTO_STATUS_MS);
   setInterval(() => app.vistaClima.pintarHora(), 1000);
   requestAnimationFrame(animarLuces);
+  registrarFueraDeLinea();
+  ofrecerInstalar();
+}
+
+// ---------------------------------------------------------------- app instalable
+// El service worker (sw.js) guarda la app para abrirla sin internet. Si no se puede (navegador viejo, http),
+// la app funciona igual, solo que necesita la red para abrir.
+function registrarFueraDeLinea() {
+  if (!("serviceWorker" in navigator)) return;
+  navigator.serviceWorker.register("sw.js", { type: "module" }).catch((e) => {
+    console.info("Sin modo fuera de línea:", e?.message ?? e);
+  });
+}
+
+// Chrome y Edge avisan (beforeinstallprompt) cuando la app se puede instalar: entonces aparece el botón.
+function ofrecerInstalar() {
+  const yaInstalada = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  if (yaInstalada) return;
+  let aviso = null;
+  window.addEventListener("beforeinstallprompt", (ev) => {
+    ev.preventDefault();                       // se instala con nuestro botón, no con la barra del navegador
+    aviso = ev;
+    $("instalar").hidden = false;
+  });
+  $("btn-instalar").addEventListener("click", async () => {
+    if (!aviso) return;
+    const pedido = aviso;
+    aviso = null;
+    $("instalar").hidden = true;
+    pedido.prompt();
+    const { outcome } = await pedido.userChoice;
+    if (outcome !== "accepted") mostrarMensaje("Puedes instalarla cuando quieras desde el menú del navegador.");
+  });
+  window.addEventListener("appinstalled", () => {
+    $("instalar").hidden = true;
+    mostrarMensaje("Listo: DuinoVisor quedó instalada. Búscala con su ícono.");
+  });
 }
 
 iniciar();
