@@ -17,7 +17,10 @@ struct LcdSim {
     e_alto = e;
   }
   void tomar(int n, int rs) {
-    if (iniciados < 4) { iniciados++; return; }      // los cuatro nibbles sueltos del arranque
+    // Los cuatro nibbles sueltos del arranque (3, 3, 3, 2). Un 3 sin pareja y con RS=0 solo puede ser el
+    // principio de un nuevo arranque: ninguna otra orden empieza por 3.
+    if (iniciados >= 4 && nibble < 0 && rs == 0 && n == 3) { iniciados = 1; return; }
+    if (iniciados < 4) { iniciados++; return; }
     if (nibble < 0) { nibble = n; return; }
     int v = (nibble << 4) | n;
     nibble = -1;

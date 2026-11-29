@@ -182,20 +182,27 @@ void lcdIniciar() {
   lcdByte(0x06, 0);                            // el cursor avanza a la derecha
 }
 
+void lcdReiniciar();
+
 void lcdBuscar() {
-  Wire.begin();
-  Wire.setClock(400000);
+  Wire.begin();                                // 100 kHz, lo que garantiza el PCF8574
   const uint8_t dirs[] = { 0x27, 0x3F };       // PCF8574 y PCF8574A
   for (uint8_t i = 0; i < sizeof(dirs); i++) {
     Wire.beginTransmission(dirs[i]);
     if (Wire.endTransmission() == 0) { lcdDir = dirs[i]; break; }
   }
+  lcdReiniciar();
+}
+
+// Arranca el chip de la pantalla y deja anotado que está en blanco (se redibuja en la próxima vuelta).
+void lcdReiniciar() {
   if (lcdDir == 0) return;
   lcdIniciar();
   for (uint8_t f = 0; f < LCD_FILAS; f++) {
     memset(lcdPantalla[f], ' ', LCD_COLS);
     lcdPantalla[f][LCD_COLS] = '\0';
   }
+  lcdUltimo = millis() - LCD_PERIODO;
 }
 
 const char *nombreColor(char id) {
@@ -463,7 +470,10 @@ void procesarComando(char *texto) {
 
   } else if (strcmp(tok[0], "LCD") == 0) {         // ¿se encontró la pantalla? (para diagnosticar)
     if (lcdDir == 0) Serial.println("ERR sin pantalla");
-    else { Serial.print("OK LCD "); Serial.println(lcdDir == 0x27 ? "27" : "3F"); }
+    else {
+      lcdReiniciar();                              // vuelve a arrancar la pantalla: sirve si quedó rara
+      Serial.print("OK LCD "); Serial.println(lcdDir == 0x27 ? "27" : "3F");
+    }
 
   } else if (strcmp(tok[0], "STATUS") == 0) {
     for (uint8_t i = 0; i < N_LEDS; i++) {

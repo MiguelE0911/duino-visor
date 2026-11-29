@@ -348,6 +348,11 @@ def test_lcd_en_la_otra_direccion(binario):
     assert pantalla(s)[0] == "T:24.0C H:50%"
 
 
+def test_lcd_el_comando_reinicia_y_vuelve_a_dibujar(binario):
+    s = correr(binario, "> LED G ON 100", "t 2300", "> LCD", "t 300", "lcd")
+    assert pantalla(s) == ("T:24.0C H:50%", "VERDE")        # se borró, se arrancó de nuevo y se redibujó todo
+
+
 def test_lcd_ausente_no_molesta(binario):
     s = correr(binario, "> LCD", "> LED G ON 100", "t 2300", "pwm", lcd="none")
     assert [r for r in respuestas(s) if not r.startswith("DATA")] == ["ERR sin pantalla", "OK LED G"]
