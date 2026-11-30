@@ -6,6 +6,7 @@ from tkinter import messagebox
 
 from duinovisor.almacenamiento import preferencias
 from duinovisor.dominio.placas import placa_por_id
+from duinovisor.dominio.protocolo import COMANDO_ALARMA_SONORA
 from duinovisor.hardware import subida
 
 
@@ -38,6 +39,19 @@ class TerminalMixin:
             if texto.split()[0].upper() in ("LED", "TERMO", "SEQ"):
                 self.log("Aviso: este comando no pasa por Aplicar, así que el semáforo y los controles de la "
                          "ventana no lo reflejan.", "info")
+
+    def _sonar_alarma(self):
+        """Pide a la bocina de la placa tres pitidos cuando salta una alarma de la app.
+
+        Solo si hay conexión y la placa no está ocupada con Aplicar o con una subida: su «OK» se confundiría con
+        la confirmación de un paso.
+        """
+        if not self.enlace.conectado or self.subiendo or self.paso_actual is not None or self.pendientes:
+            return
+        try:
+            self.enlace.enviar(COMANDO_ALARMA_SONORA)
+        except Exception:
+            pass                        # la alarma ya se avisó en la ventana; el pitido es un extra
 
     # ------------------------------------------------------------------ placa elegida
     def _cambio_placa(self):

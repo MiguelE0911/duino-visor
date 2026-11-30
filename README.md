@@ -85,7 +85,7 @@ La tercera pestaña reúne lo técnico para no depender del IDE:
 
 Probar a mano desde el Monitor Serie (9600 baudios, "Nueva línea"): `PING`, `LED G ON 128`,
 `LED Y BLINK 255 500 250`, `LED R FADE 200 2000`, `DHT 2000`, `TERMO 22 28`, `SEQ VIAL`, `SEQ PAUSA`,
-`SEQ SEGUIR`, `SEQ OFF`, `STATUS`, `LCD`.
+`SEQ SEGUIR`, `SEQ OFF`, `STATUS`, `BUZZ ALARMA`, `BUZZ OFF`.
 
 ## Conexiones
 
@@ -97,30 +97,27 @@ Probar a mano desde el Monitor Serie (9600 baudios, "Nueva línea"): `PING`, `LE
 | DHT11 VCC | 5V | directo |
 | DHT11 DATA | 2 | directo + 10 kΩ entre DATA y 5V (si es módulo de 3 patas ya la trae) |
 | DHT11 GND | GND | directo |
+| Bocina pasiva (+) | 8 | pin → 100 Ω (opcional) → pata + (la larga o la marcada); pata − → GND |
 
 Sensor suelto de 4 patas: la tercera no se conecta. En el Arduino 101 solo 3, 5, 6 y 9 tienen PWM (10 y 11 no),
 por eso los LEDs van en 3, 5 y 6; esos mismos pines también tienen PWM en la Mega 2560, así que el mismo
 montaje sirve para las dos placas (una prueba lo comprueba). Montaje comprobado con la placa real (Arduino 101).
 
-### Pantalla LCD 16x2 con adaptador I2C (opcional)
+### Bocina pasiva
 
-Si conectas una pantalla LCD con el adaptador I2C (el módulo de 4 patas con chip PCF8574), el sketch la
-detecta solo y muestra arriba la temperatura y la humedad (`T:24.0C H:50%`) y abajo lo que hace el semáforo:
-colores encendidos (`VERDE`, `ROJO+VERDE`), secuencia y color (`VIAL VERDE`), `PAUSA VERDE` cuando la pausas
-o la zona del termómetro (`TERMO AMARILLO`). Sin pantalla, todo funciona igual que antes.
+La bocina (la de tonos, que no suena sola al darle corriente) va en el pin 8 y suena en tres casos:
 
-| Pantalla | Mega 2560 | Arduino 101 |
-| --- | --- | --- |
-| GND | GND | GND |
-| VCC | 5V | 5V |
-| SDA | pin 20 (SDA) | pin SDA, junto a AREF |
-| SCL | pin 21 (SCL) | pin SCL, junto a AREF |
+- **Cambio de color del semáforo:** un pitido corto agudo (en secuencias lentas como `VIAL`, y cuando el
+  termómetro cambia de zona).
+- **Rojo encendido:** un pitido grave cada 0,6 s mientras haya luz roja, en cualquier modo.
+- **Alarma de la app** (temperatura o humedad sobre el máximo que elijas en Clima): tres pitidos. La app pide
+  el sonido solo si hay conexión y la placa no está ocupada con Aplicar.
 
-No usa ninguno de los pines de los LEDs (3, 5, 6) ni el del DHT11 (2), y no necesita librería: usa `Wire`, que
-ya viene con la placa. El sketch prueba las direcciones `0x27` y `0x3F`, que cubren casi todos los módulos.
-Si enciende la luz azul pero no se ven letras, gira el tornillo azul del adaptador (contraste) con un
-destornillador pequeño. Para comprobar que la encontró, escribe `LCD` en la Terminal: responde `OK LCD 27`
-(o `3F`), o `ERR sin pantalla` si no la detecta (revisa SDA y SCL, y reinicia la placa después de conectarla).
+Órdenes (también desde la pestaña Terminal): `BUZZ ALARMA` (los tres pitidos), `BUZZ TONO 1000 200` (un pitido
+suelto de 1000 Hz y 200 ms), `BUZZ OFF` (silencia los pitidos automáticos y la alarma) y `BUZZ ON`.
+`BUZZ TONO` suena siempre, para poder comprobar el cableado aunque esté en silencio.
+En la Mega, `tone()` usa el temporizador 2 y deja sin PWM los pines 9 y 10; los LEDs (3, 5, 6) no se ven
+afectados. En la Arduino 101 no se ha probado.
 
 ### Añadir un LED
 

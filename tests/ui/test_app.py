@@ -400,10 +400,31 @@ def test_comando_manual_se_bloquea_sin_conexion_o_durante_aplicar(gui):
 
 def test_comando_manual_con_simbolos_raros_da_un_aviso_claro(gui):
     lineas = espiar_log(gui)
-    gui.v_cmd.set("LCD\u00bf")
+    gui.v_cmd.set("PING\u00bf")
     gui.enviar_manual()
     assert any("sin tilde" in x for x in lineas)
     assert not any(x.startswith("\u2192") for x in lineas)         # ni siquiera se intentó enviar
+
+
+def test_la_alarma_de_la_app_hace_sonar_la_bocina_de_la_placa(gui):
+    enviados = []
+    original = gui.enlace.enviar
+    gui.enlace.enviar = lambda t: (enviados.append(t), original(t))[1]
+    gui.v_alarmas.set(True)
+    gui.v_amax_t.set("10")
+    gui._recibir("DATA T=40.0 H=50.0")
+    assert "BUZZ ALARMA" in enviados
+
+
+def test_la_bocina_no_suena_si_la_placa_esta_ocupada_aplicando(gui):
+    enviados = []
+    gui.enlace.enviar = lambda t: enviados.append(t)
+    gui.paso_actual = object()                                  # simula un paso de Aplicar esperando su OK
+    gui._sonar_alarma()
+    assert enviados == []
+    gui.paso_actual = None
+    gui._sonar_alarma()
+    assert enviados == ["BUZZ ALARMA"]
 
 
 def test_data_err_avisa_una_vez_por_minuto_y_dice_cuando_vuelve(gui, monkeypatch):

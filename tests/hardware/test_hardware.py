@@ -1,7 +1,7 @@
 import time
 
 from duinovisor.dominio.leds import COLORES, MODOS, LedConfig
-from duinovisor.dominio.protocolo import comando_dht, comando_led, comando_termo
+from duinovisor.dominio.protocolo import COMANDO_ALARMA_SONORA, comando_dht, comando_led, comando_termo
 from duinovisor.hardware.enlace import Enlace
 from duinovisor.hardware.simulador import ArduinoSimulado
 
@@ -50,6 +50,16 @@ def test_todas_las_ordenes_que_arma_el_protocolo_las_acepta_el_simulador():
     assert s.procesar(comando_dht(1000)) == ["OK DHT"]
     assert s.procesar(comando_termo((20, 30))) == ["OK TERMO"]
     assert s.procesar(comando_termo(None)) == ["OK TERMO"]
+
+
+def test_simulador_bocina_contesta_como_la_placa_y_cuenta_las_alarmas():
+    s = sim()
+    assert s.procesar(COMANDO_ALARMA_SONORA) == ["OK BUZZ"] and s.alarmas_sonadas == 1
+    assert s.procesar("BUZZ OFF") == ["OK BUZZ"]
+    assert s.procesar("BUZZ ALARMA") == ["OK BUZZ"] and s.alarmas_sonadas == 1      # en silencio no cuenta
+    assert s.procesar("BUZZ ON") == ["OK BUZZ"] and s.procesar("buzz tono 1000 100") == ["OK BUZZ"]
+    assert s.procesar("BUZZ TONO 50 100") == ["ERR tono 100-5000 Hz, 20-2000 ms"]
+    assert s.procesar("BUZZ") == ["ERR uso BUZZ ON | OFF | ALARMA | TONO hz ms"]
 
 
 def test_enlace_con_el_simulador():

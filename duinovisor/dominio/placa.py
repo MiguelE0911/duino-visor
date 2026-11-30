@@ -38,6 +38,7 @@ LEDS: tuple[Led, ...] = (
     Led("Y", "Amarillo", "Luz amarilla", pin=6, color="#f2c14e", fila=1),
 )
 DHT = Sensor("DHT", "DHT11", pin=2)
+PIN_BUZZER = 8        # bocina pasiva (tone); en el sketch, PIN_BUZZER
 SENSORES: tuple[Sensor, ...] = (DHT,)
 
 RESISTENCIA_LED = "220 Ω"

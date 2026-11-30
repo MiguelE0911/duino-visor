@@ -3,22 +3,19 @@
  *
  * 3 LEDs con PWM (pines 3, 5, 6, tabla `leds[]`) + sensor DHT11 (pin 2).
  * Placa: Arduino 101 o Mega 2560 (en la 101 solo 3, 5, 6 y 9 tienen PWM; en un UNO también valen).
- * Pantalla LCD 16x2 con adaptador I2C (opcional): temperatura, humedad y lo que hace el semáforo.
+ * Bocina pasiva en el pin 8 (tone): pitidos del semáforo y alarma.
  * Protocolo de texto por puerto serie a 9600 baudios, una orden por línea.
- * En loop() NUNCA se usa delay(): todo se planifica con millis(). Solo setup() espera un poco
- * para arrancar la pantalla.
+ * NUNCA se usa delay(): todo se planifica con millis().
  *
  * Librerías (Gestor de librerías del IDE):
  *   - DHT sensor library (Adafruit)
  *   - Adafruit Unified Sensor
- * (la pantalla no necesita librería: usa Wire, que ya viene con la placa)
  */
 #include <Arduino.h>
-#include <Wire.h>
-#include <stdio.h>
 #include <DHT.h>
 
 #define PIN_DHT      2
+#define PIN_BUZZER   8       // bocina pasiva: pata + al pin (con 100 Ω si quieres), pata - a GND
 #define MAX_LINEA    63      // más largo que esto se descarta
 #define MAX_TOKENS   6
 #define HISTERESIS   1.0f    // grados que hay que bajar para cambiar de zona (TERMO)
@@ -83,21 +80,21 @@ bool     seqPausa = false;
 uint32_t seqInicioPaso = 0;
 uint32_t seqRestante = 0;           // ms que le faltaban al paso al pausar
 
-// ---- pantalla LCD 16x2 con adaptador I2C (chip PCF8574), opcional ----
-// Cableado: GND, VCC (5 V), SDA y SCL. Mega 2560: SDA = pin 20, SCL = pin 21. Arduino 101: los pines SDA y SCL
-// junto a AREF. Si no hay pantalla, lcdDir queda en 0 y todo lo demás funciona igual.
-#define LCD_RS       0x01    // bits del PCF8574: RS, E (pulso de escritura) y luz de fondo; D4-D7 en los 4 altos
-#define LCD_E        0x04
-#define LCD_LUZ      0x08
-#define LCD_COLS     16
-#define LCD_FILAS    2
-#define LCD_PERIODO  200     // ms entre actualizaciones de la pantalla
-
-uint8_t  lcdDir = 0;         // dirección I2C encontrada (0x27 o 0x3F); 0 = no hay pantalla
-uint32_t lcdUltimo = 0;
-char     lcdPantalla[LCD_FILAS][LCD_COLS + 1];   // lo que ya está escrito en la pantalla
-bool     hayDatos = false;   // la última lectura del DHT fue buena
-float    ultimaT = 0, ultimaH = 0;
+// ---- bocina pasiva (tone) ----
+#define TONO_CAMBIO_HZ     1500    // un pitido corto cuando el semáforo cambia de color
+#define TONO_CAMBIO_MS     60
+#define TONO_ROJO_HZ       800     // con el rojo encendido: un pitido cada PERIODO_ROJO_MS
+#define TONO_ROJO_MS       120
+#define PERIODO_ROJO_MS    600
+#define TONO_ALARMA_HZ     2000    // la alarma de la app: tres pitidos
+#define TONO_ALARMA_MS     150
+#define TONO_ALARMA_PAUSA  100
+#define PASO_MIN_PITIDO    300     // los pasos de secuencia más cortos que esto no pitan
+bool     sonidoActivo = true;      // BUZZ OFF silencia los pitidos automáticos y la alarma
+uint16_t pitidoHz = 0, pitidoMs = 0, pitidoPausa = 0;
+uint8_t  pitidosFaltan = 0;
+uint32_t pitidoSiguiente = 0;      // hasta cuándo suena el pitido actual (con su pausa)
+uint32_t proximoRojo = 0;
 
 // ---- búfer de entrada ----
 char    linea[MAX_LINEA + 1];
@@ -151,136 +148,32 @@ void cancelarAutomatismos() {
 }
 
 // ======================================================================
-// Pantalla LCD (HD44780 en modo de 4 bits a través del PCF8574)
+// Bocina pasiva. tone() con duración suena sola, así que nada aquí espera.
 // ======================================================================
-void lcdBus(uint8_t v) {
-  Wire.beginTransmission(lcdDir);
-  Wire.write((uint8_t)(v | LCD_LUZ));
-  Wire.endTransmission();
+void pitar(uint16_t hz, uint16_t ms, uint8_t veces, uint16_t pausa) {
+  pitidoHz = hz; pitidoMs = ms; pitidoPausa = pausa; pitidosFaltan = veces;
+  pitidoSiguiente = millis();
 }
 
-// Un nibble (los 4 bits altos de v) con su pulso de E. Cada escritura I2C ya dura más que lo que pide el chip.
-void lcdNibble(uint8_t v, uint8_t rs) {
-  lcdBus((uint8_t)((v & 0xF0) | rs | LCD_E));
-  lcdBus((uint8_t)((v & 0xF0) | rs));
+void pitidoDeCambio() {                      // el semáforo cambió de color
+  if (sonidoActivo && pitidosFaltan == 0) pitar(TONO_CAMBIO_HZ, TONO_CAMBIO_MS, 1, 0);
 }
 
-void lcdByte(uint8_t v, uint8_t rs) {
-  lcdNibble(v, rs);
-  lcdNibble((uint8_t)(v << 4), rs);
+bool rojoEncendido() {
+  Led *r = ledPorId('R');
+  return r != NULL && r->modo != M_OFF && r->brillo > 0;
 }
 
-void lcdIniciar() {
-  delay(50);                                   // el chip tarda en arrancar
-  lcdNibble(0x30, 0); delay(5);
-  lcdNibble(0x30, 0); delay(5);
-  lcdNibble(0x30, 0); delay(1);
-  lcdNibble(0x20, 0);                          // pasa a 4 bits
-  lcdByte(0x28, 0);                            // 2 líneas, 5x8
-  lcdByte(0x0C, 0);                            // pantalla encendida, sin cursor
-  lcdByte(0x01, 0); delay(3);                  // borrar
-  lcdByte(0x06, 0);                            // el cursor avanza a la derecha
-}
-
-void lcdReiniciar();
-
-void lcdBuscar() {
-  Wire.begin();                                // 100 kHz, lo que garantiza el PCF8574
-  const uint8_t dirs[] = { 0x27, 0x3F };       // PCF8574 y PCF8574A
-  for (uint8_t i = 0; i < sizeof(dirs); i++) {
-    Wire.beginTransmission(dirs[i]);
-    if (Wire.endTransmission() == 0) { lcdDir = dirs[i]; break; }
-  }
-  lcdReiniciar();
-}
-
-// Arranca el chip de la pantalla y deja anotado que está en blanco (se redibuja en la próxima vuelta).
-void lcdReiniciar() {
-  if (lcdDir == 0) return;
-  lcdIniciar();
-  for (uint8_t f = 0; f < LCD_FILAS; f++) {
-    memset(lcdPantalla[f], ' ', LCD_COLS);
-    lcdPantalla[f][LCD_COLS] = '\0';
-  }
-  lcdUltimo = millis() - LCD_PERIODO;
-}
-
-const char *nombreColor(char id) {
-  switch (id) {
-    case 'R': return "ROJO";
-    case 'G': return "VERDE";
-    case 'Y': return "AMARILLO";
-    default:  return NULL;       // un LED nuevo sin nombre: se muestra su letra
-  }
-}
-
-void lcdAgregar(char *dst, uint8_t &p, uint8_t tope, const char *txt) {
-  while (*txt && p < tope) dst[p++] = *txt++;
-}
-
-// Los LEDs encendidos (en cualquier modo), por nombre: «VERDE», «ROJO+VERDE». Si no caben, por letra: «R+G+Y».
-void lcdColores(char *dst) {          // dst: al menos 48 bytes
-  for (uint8_t modo = 0; modo < 2; modo++) {
-    uint8_t p = 0, cuantos = 0;
-    for (uint8_t i = 0; i < N_LEDS; i++) {
-      if (leds[i].modo == M_OFF) continue;
-      if (cuantos++) lcdAgregar(dst, p, 46, "+");
-      const char *nom = nombreColor(leds[i].id);
-      if (modo == 0 && nom != NULL) { lcdAgregar(dst, p, 46, nom); }
-      else { char l[2] = { leds[i].id, '\0' }; lcdAgregar(dst, p, 46, l); }
-    }
-    if (cuantos == 0) { p = 0; lcdAgregar(dst, p, 46, "APAGADOS"); }
-    dst[p] = '\0';
-    if (p <= LCD_COLS) return;        // cabe: se queda con los nombres
-  }
-}
-
-// Arma los dos textos: arriba temperatura y humedad; abajo lo que hace el semáforo:
-// «VIAL VERDE», «PAUSA VERDE», «TERMO AMARILLO», «ROJO+VERDE» (manual) o «APAGADOS».
-void lcdComponer(char nuevo[LCD_FILAS][LCD_COLS + 1]) {
-  for (uint8_t f = 0; f < LCD_FILAS; f++) { memset(nuevo[f], ' ', LCD_COLS); nuevo[f][LCD_COLS] = '\0'; }
-  char arriba[24];
-  if (hayDatos) {
-    float t = ultimaT < -99 ? -99 : (ultimaT > 99 ? 99 : ultimaT);       // el DHT11 mide 0-50 °C y 20-90 %
-    float h = ultimaH < 0 ? 0 : (ultimaH > 100 ? 100 : ultimaH);
-    int dt = (int)(t * 10.0f + (t < 0 ? -0.5f : 0.5f));                  // décimas de grado
-    int ab = dt < 0 ? -dt : dt;
-    snprintf(arriba, sizeof arriba, "T:%s%d.%dC H:%d%%", dt < 0 ? "-" : "", ab / 10, ab % 10, (int)(h + 0.5f));
-  } else {
-    snprintf(arriba, sizeof arriba, "T:--.-C H:--%%");
-  }
-  memcpy(nuevo[0], arriba, strnlen(arriba, LCD_COLS));
-
-  char colores[48];
-  lcdColores(colores);
-  uint8_t p = 0;
-  if (seqDef != NULL && seqPausa) {
-    lcdAgregar(nuevo[1], p, LCD_COLS, "PAUSA ");
-  } else if (seqDef != NULL) {
-    lcdAgregar(nuevo[1], p, LCD_COLS, seqDef->nombre);
-    lcdAgregar(nuevo[1], p, LCD_COLS, " ");
-  } else if (termoActivo) {
-    if (zona < 0) { lcdAgregar(nuevo[1], p, LCD_COLS, "TERMO ESPERA"); return; }
-    lcdAgregar(nuevo[1], p, LCD_COLS, "TERMO ");
-  }
-  lcdAgregar(nuevo[1], p, LCD_COLS, colores);
-}
-
-// Solo reescribe las letras que cambiaron, para ocupar poco el bus.
-void actualizarPantalla(uint32_t ahora) {
-  if (lcdDir == 0 || ahora - lcdUltimo < LCD_PERIODO) return;
-  lcdUltimo = ahora;
-  char nuevo[LCD_FILAS][LCD_COLS + 1];
-  lcdComponer(nuevo);
-  for (uint8_t f = 0; f < LCD_FILAS; f++) {
-    int cursor = -1;                                            // columna donde caería la próxima letra
-    for (uint8_t c = 0; c < LCD_COLS; c++) {
-      if (nuevo[f][c] == lcdPantalla[f][c]) continue;
-      if (cursor != c) lcdByte((uint8_t)(0x80 | (f ? 0x40 : 0x00) | c), 0);
-      lcdByte((uint8_t)nuevo[f][c], LCD_RS);
-      lcdPantalla[f][c] = nuevo[f][c];
-      cursor = c + 1;
-    }
+void actualizarBocina(uint32_t ahora) {
+  if ((int32_t)(ahora - pitidoSiguiente) < 0) return;          // el pitido anterior sigue sonando
+  if (pitidosFaltan > 0) {
+    tone(PIN_BUZZER, pitidoHz, pitidoMs);
+    pitidosFaltan--;
+    pitidoSiguiente = ahora + pitidoMs + pitidoPausa;
+  } else if (sonidoActivo && rojoEncendido() && (int32_t)(ahora - proximoRojo) >= 0) {
+    tone(PIN_BUZZER, TONO_ROJO_HZ, TONO_ROJO_MS);
+    proximoRojo = ahora + PERIODO_ROJO_MS;
+    pitidoSiguiente = ahora + TONO_ROJO_MS;
   }
 }
 
@@ -298,6 +191,7 @@ void aplicarZona(int8_t z, uint32_t ahora) {
     l->onMs = 250; l->offMs = 250;
     l->fase = true; l->ultimoCambio = ahora;
   }
+  pitidoDeCambio();
 }
 
 void evaluarTermo(float t, uint32_t ahora) {
@@ -331,6 +225,7 @@ uint32_t durPaso() {
 void aplicarPasoSeq() {
   const PasoSeq &p = seqDef->pasos[seqPaso];
   for (uint8_t i = 0; i < N_LEDS; i++) fijarLed(leds[i], p.brillo[i]);
+  if (durPaso() >= PASO_MIN_PITIDO) pitidoDeCambio();
 }
 
 void actualizarSecuencia(uint32_t ahora) {
@@ -468,12 +363,22 @@ void procesarComando(char *texto) {
   } else if (strcmp(tok[0], "SEQ") == 0) {
     ordenSeq(tok, n, ahora);
 
-  } else if (strcmp(tok[0], "LCD") == 0) {         // ¿se encontró la pantalla? (para diagnosticar)
-    if (lcdDir == 0) Serial.println("ERR sin pantalla");
-    else {
-      lcdReiniciar();                              // vuelve a arrancar la pantalla: sirve si quedó rara
-      Serial.print("OK LCD "); Serial.println(lcdDir == 0x27 ? "27" : "3F");
+  } else if (strcmp(tok[0], "BUZZ") == 0) {
+    if (n == 2 && strcmp(tok[1], "ON") == 0) {
+      sonidoActivo = true;
+    } else if (n == 2 && strcmp(tok[1], "OFF") == 0) {
+      sonidoActivo = false; pitidosFaltan = 0; noTone(PIN_BUZZER);
+    } else if (n == 2 && strcmp(tok[1], "ALARMA") == 0) {
+      if (sonidoActivo) pitar(TONO_ALARMA_HZ, TONO_ALARMA_MS, 3, TONO_ALARMA_PAUSA);
+    } else if (n == 4 && strcmp(tok[1], "TONO") == 0) {          // un pitido suelto, aunque esté en silencio
+      if (!numero(tok[2], a) || !numero(tok[3], b) || a < 100 || a > 5000 || b < 20 || b > 2000) {
+        Serial.println("ERR tono 100-5000 Hz, 20-2000 ms"); return;
+      }
+      tone(PIN_BUZZER, (unsigned int)a, (unsigned long)b);
+    } else {
+      Serial.println("ERR uso BUZZ ON | OFF | ALARMA | TONO hz ms"); return;
     }
+    Serial.println("OK BUZZ");
 
   } else if (strcmp(tok[0], "STATUS") == 0) {
     for (uint8_t i = 0; i < N_LEDS; i++) {
@@ -566,11 +471,9 @@ void leerSensor(uint32_t ahora) {
   float h = dht.readHumidity();
   float t = dht.readTemperature();
   if (isnan(h) || isnan(t)) {
-    hayDatos = false;
     Serial.println("DATA ERR");
     return;                                  // en TERMO se conserva la última zona
   }
-  hayDatos = true; ultimaT = t; ultimaH = h;
   Serial.print("DATA T="); Serial.print(t, 1);
   Serial.print(" H=");     Serial.println(h, 1);
   if (termoActivo) evaluarTermo(t, ahora);
@@ -579,12 +482,12 @@ void leerSensor(uint32_t ahora) {
 void setup() {
   Serial.begin(9600);
   dht.begin();
+  pinMode(PIN_BUZZER, OUTPUT);
   for (uint8_t i = 0; i < N_LEDS; i++) {
     pinMode(leds[i].pin, OUTPUT);
     analogWrite(leds[i].pin, 0);
     leds[i].pwm = 0;
   }
-  lcdBuscar();
 }
 
 void loop() {
@@ -593,5 +496,5 @@ void loop() {
   actualizarSecuencia(ahora);
   actualizarLeds(ahora);
   leerSensor(ahora);
-  actualizarPantalla(ahora);
+  actualizarBocina(ahora);
 }

@@ -34,6 +34,8 @@ class ArduinoSimulado:
         self.termo = (22, 28)
         self.zona = -1
         self.seq = SecuenciaLocal()
+        self.sonido = True              # BUZZ ON / OFF
+        self.alarmas_sonadas = 0        # cuántas veces la app pidió BUZZ ALARMA con el sonido encendido
         self._stop = threading.Event()
         self._hilo = None
         if hilo:
@@ -133,6 +135,8 @@ class ArduinoSimulado:
             return ["OK TERMO"]
         if tok[0] == "SEQ":
             return self._orden_seq(tok, ahora)
+        if tok[0] == "BUZZ":
+            return self._buzz(tok)
         if tok[0] == "STATUS":
             self._sincronizar_seq(ahora)
             filas = [f"STATE {c} {led['modo']} {led['brillo']} {led['on']} {led['off']} {led['periodo']}"
@@ -143,6 +147,20 @@ class ArduinoSimulado:
                 filas.append("STATE SEQ OFF")
             return filas + ["OK STATUS"]
         return ["ERR comando"]
+
+    def _buzz(self, tok):
+        """La bocina del simulador no suena: solo contesta como la placa y cuenta las alarmas."""
+        if len(tok) == 2 and tok[1] in ("ON", "OFF"):
+            self.sonido = tok[1] == "ON"
+        elif len(tok) == 2 and tok[1] == "ALARMA":
+            self.alarmas_sonadas += 1 if self.sonido else 0
+        elif len(tok) == 4 and tok[1] == "TONO":
+            hz, ms = self._num(tok[2]), self._num(tok[3])
+            if hz is None or ms is None or not 100 <= hz <= 5000 or not 20 <= ms <= 2000:
+                return ["ERR tono 100-5000 Hz, 20-2000 ms"]
+        else:
+            return ["ERR uso BUZZ ON | OFF | ALARMA | TONO hz ms"]
+        return ["OK BUZZ"]
 
     def _led(self, tok, ahora):
         if len(tok) < 3:

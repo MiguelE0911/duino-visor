@@ -1,5 +1,4 @@
 """Compila control_leds.ino contra un Arduino simulado en C++ y prueba su comportamiento."""
-import os
 import re
 import shutil
 import subprocess
@@ -8,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from duinovisor.dominio.leds import COLORES, LedConfig, brillo_en
-from duinovisor.dominio.placa import PINES
+from duinovisor.dominio.placa import PIN_BUZZER, PINES
 from duinovisor.dominio.secuencias import SecuenciaLocal
 
 AQUI = Path(__file__).parent
@@ -26,11 +25,8 @@ def binario(tmp_path_factory):
     return salida
 
 
-def correr(binario, *lineas, lcd=None):
-    """Corre el sketch simulado. `lcd`: None = pantalla en 0x27, "3F" = en 0x3F, "none" = sin pantalla."""
-    env = {**os.environ, **({"LCD": lcd} if lcd else {})}
-    r = subprocess.run([str(binario)], input="\n".join(lineas) + "\n", capture_output=True, text=True,
-                       timeout=30, env=env)
+def correr(binario, *lineas):
+    r = subprocess.run([str(binario)], input="\n".join(lineas) + "\n", capture_output=True, text=True, timeout=30)
     return r.stdout.splitlines()
 
 
@@ -280,84 +276,75 @@ def test_brillo_en_coincide_con_el_sketch_en_fade_y_blink(binario):
         assert valor == esperado, f"t={t}"
 
 
-# ---- pantalla LCD 16x2 con adaptador I2C ----
-def pantalla(salida):
-    """(arriba, abajo) de la última orden `lcd`, sin los espacios de relleno."""
-    ln = [x for x in salida if x.startswith("LCD [")][-1]
-    arriba, abajo = re.match(r"LCD \[(.*)\] \[(.*)\]", ln).groups()
-    return arriba.rstrip(), abajo.rstrip()
+# ---- bocina pasiva ----
+def tonos(salida):
+    """[(ms, hz, duracion)] de cada llamada a tone() en el pin de la bocina."""
+    return [(int(m.group(1)), int(m.group(3)), int(m.group(4))) for x in salida
+            if (m := re.match(r"@(\d+) TONE P(\d+) (\d+) (\d+)", x)) and int(m.group(2)) == PIN_BUZZER and
+            int(m.group(3)) > 0]
 
 
-def test_lcd_muestra_temperatura_y_humedad(binario):
-    s = correr(binario, "t 2300", "lcd")
-    assert pantalla(s)[0] == "T:24.0C H:50%"
+def test_buzz_tono_suena_una_vez(binario):
+    s = correr(binario, "> BUZZ TONO 1000 100", "t 500")
+    assert tonos(s) == [(0, 1000, 100)] and "OK BUZZ" in respuestas(s)
 
 
-def test_lcd_antes_de_la_primera_lectura_muestra_guiones(binario):
-    assert pantalla(correr(binario, "t 300", "lcd"))[0] == "T:--.-C H:--%"
+def test_buzz_alarma_son_tres_pitidos(binario):
+    s = correr(binario, "> BUZZ ALARMA", "t 1000")
+    assert tonos(s) == [(0, 2000, 150), (250, 2000, 150), (500, 2000, 150)]
 
 
-def test_lcd_error_del_sensor_vuelve_a_los_guiones(binario):
-    s = correr(binario, "t 2300", "dht nan", "t 2100", "lcd")
-    assert pantalla(s)[0] == "T:--.-C H:--%"
+def test_buzz_off_silencia_la_alarma_y_on_la_devuelve(binario):
+    assert tonos(correr(binario, "> BUZZ OFF", "> BUZZ ALARMA", "t 1000")) == []
+    assert len(tonos(correr(binario, "> BUZZ OFF", "> BUZZ ON", "> BUZZ ALARMA", "t 1000"))) == 3
 
 
-def test_lcd_temperatura_con_decimales_y_redondeo(binario):
-    s = correr(binario, "dht 23.64 61.5", "t 2300", "lcd")
-    assert pantalla(s)[0] == "T:23.6C H:62%"
+def test_buzz_tono_suena_aunque_este_en_silencio(binario):
+    assert len(tonos(correr(binario, "> BUZZ OFF", "> BUZZ TONO 1000 100", "t 300"))) == 1
 
 
-def test_lcd_manual_dice_los_colores_encendidos(binario):
-    assert pantalla(correr(binario, "> LED G ON 128", "t 300", "lcd"))[1] == "VERDE"
-    assert pantalla(correr(binario, "> LED R ON 9", "> LED G ON 9", "t 300", "lcd"))[1] == "ROJO+VERDE"
-    assert pantalla(correr(binario, "t 300", "lcd"))[1] == "APAGADOS"
+def test_buzz_errores(binario):
+    s = correr(binario, "> BUZZ", "> BUZZ TONO 1000", "> BUZZ TONO 50 100", "> BUZZ TONO 1000 5000", "> BUZZ HOLA")
+    uso, tono = "ERR uso BUZZ ON | OFF | ALARMA | TONO hz ms", "ERR tono 100-5000 Hz, 20-2000 ms"
+    assert respuestas(s) == [uso, uso, tono, tono, uso]
+    assert tonos(s) == []
 
 
-def test_lcd_tres_colores_pasan_a_letras_si_no_caben(binario):
-    s = correr(binario, "> LED R ON 9", "> LED G ON 9", "> LED Y ON 9", "t 300", "lcd")
-    assert pantalla(s)[1] == "R+G+Y"
+def test_el_rojo_pita_cada_600_ms_y_se_calla_al_apagarlo(binario):
+    s = correr(binario, "> LED R ON 255", "t 1300")
+    assert [(t, hz) for t, hz, _ in tonos(s)] == [(0, 800), (600, 800), (1200, 800)]
+    s = correr(binario, "> LED R ON 255", "t 700", "> LED R OFF", "t 2000")
+    assert [t for t, _, _ in tonos(s)] == [0, 600]
 
 
-def test_lcd_sigue_a_un_led_que_cambia(binario):
-    s = correr(binario, "> LED R ON 255", "t 300", "> LED R OFF", "t 300", "lcd")
-    assert pantalla(s)[1] == "APAGADOS"
+def test_el_verde_y_el_amarillo_no_pitan(binario):
+    assert tonos(correr(binario, "> LED G ON 255", "> LED Y ON 255", "t 2000")) == []
 
 
-def test_lcd_secuencia_con_su_color_y_en_pausa(binario):
-    assert pantalla(correr(binario, "> SEQ VIAL", "t 300", "lcd"))[1] == "VIAL VERDE"
-    s = correr(binario, "> SEQ VIAL", "t 300", "> SEQ PAUSA", "t 300", "lcd")
-    assert pantalla(s)[1] == "PAUSA VERDE"
-    s = correr(binario, "> SEQ VIAL", "t 300", "> SEQ PAUSA", "t 300", "> SEQ SEGUIR", "t 300", "lcd")
-    assert pantalla(s)[1] == "VIAL VERDE"
-    s = correr(binario, "> SEQ VIAL", "t 5400", "lcd")          # pasó al amarillo (5 s de verde)
-    assert pantalla(s)[1] == "VIAL AMARILLO"
+def test_buzz_off_calla_el_rojo(binario):
+    assert tonos(correr(binario, "> BUZZ OFF", "> LED R ON 255", "t 2000")) == []
 
 
-def test_lcd_termometro_dice_la_zona(binario):
-    s = correr(binario, "> TERMO 22 28", "t 300", "lcd")
-    assert pantalla(s)[1] == "TERMO ESPERA"
-    s = correr(binario, "> TERMO 22 28", "dht 25 50", "t 2300", "lcd")
-    assert pantalla(s)[1] == "TERMO AMARILLO"
-    s = correr(binario, "> TERMO 22 28", "dht 20 50", "t 2300", "lcd")
-    assert pantalla(s)[1] == "TERMO VERDE"
+def test_secuencia_vial_pita_al_cambiar_de_color_y_con_el_rojo(binario):
+    s = correr(binario, "> SEQ VIAL", "t 12000")
+    cambios = [t for t, hz, _ in tonos(s) if hz == 1500]
+    rojo = [t for t, hz, _ in tonos(s) if hz == 800]
+    assert cambios == [0, 5000, 6500, 11500]                   # verde, amarillo, rojo y otra vez verde
+    assert rojo == [6560 + 600 * k for k in range(9)]            # solo mientras está en rojo
 
 
-def test_lcd_en_la_otra_direccion(binario):
-    s = correr(binario, "> LCD", "t 2300", "lcd", lcd="3F")
-    assert [r for r in respuestas(s) if not r.startswith("DATA")] == ["OK LCD 3F"]
-    assert pantalla(s)[0] == "T:24.0C H:50%"
+def test_secuencia_rapida_no_pita_en_cada_paso(binario):
+    s = correr(binario, "> SEQ FANTASTICO", "t 2000")
+    assert [hz for _, hz, _ in tonos(s) if hz == 1500] == []    # sus pasos duran 150 ms: menos que el mínimo
 
 
-def test_lcd_el_comando_reinicia_y_vuelve_a_dibujar(binario):
-    s = correr(binario, "> LED G ON 100", "t 2300", "> LCD", "t 300", "lcd")
-    assert pantalla(s) == ("T:24.0C H:50%", "VERDE")        # se borró, se arrancó de nuevo y se redibujó todo
+def test_termometro_pita_al_cambiar_de_zona(binario):
+    s = correr(binario, "> TERMO 22 28", "dht 25 50", "t 2300")
+    assert tonos(s) == [(2000, 1500, 60)]                       # templado = amarillo: un pitido, sin rojo
+    s = correr(binario, "> TERMO 22 28", "dht 30 50", "t 3300")
+    assert tonos(s)[0] == (2000, 1500, 60) and all(hz == 800 for _, hz, _ in tonos(s)[1:]) and len(tonos(s)) > 2
 
 
-def test_lcd_ausente_no_molesta(binario):
-    s = correr(binario, "> LCD", "> LED G ON 100", "t 2300", "pwm", lcd="none")
-    assert [r for r in respuestas(s) if not r.startswith("DATA")] == ["ERR sin pantalla", "OK LED G"]
-    assert ultimo_pwm(s) == {3: 0, 5: 100, 6: 0}
-
-
-def test_lcd_responde_ok_en_la_direccion_normal(binario):
-    assert respuestas(correr(binario, "> LCD")) == ["OK LCD 27"]
+def test_la_bocina_sigue_funcionando_al_desbordar_millis(binario):
+    s = correr(binario, "start 4294966700", "> LED R ON 255", "t 1500")
+    assert len(tonos(s)) >= 2

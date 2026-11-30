@@ -32,6 +32,7 @@ class SensorMixin:
             if evento == "ACTIVA":
                 self.log("Alarma: " + alarma.motivo, "err")
                 self.bell()
+                self._sonar_alarma()
             elif evento == "RESUELTA":
                 self.log(f"{alarma.nombre} volvió a la normalidad.", "info")
         self._actualizar_banner()

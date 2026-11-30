@@ -37,6 +37,9 @@ def comando_dht(periodo_ms: int) -> str:
     return f"DHT {periodo_ms}"
 
 
+COMANDO_ALARMA_SONORA = "BUZZ ALARMA"      # tres pitidos de la bocina de la placa
+
+
 def comando_termo(termo: Optional[tuple[int, int]]) -> str:
     if termo is None:
         return "TERMO OFF"

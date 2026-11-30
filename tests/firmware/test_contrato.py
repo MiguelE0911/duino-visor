@@ -6,7 +6,7 @@ zona del termómetro o una secuencia en un lado y no en el otro.
 import re
 from pathlib import Path
 
-from duinovisor.dominio.placa import LEDS, PIN_DHT
+from duinovisor.dominio.placa import LEDS, PIN_BUZZER, PIN_DHT
 from duinovisor.dominio.secuencias import SECUENCIAS
 from duinovisor.dominio.termometro import LUZ_DE_ZONA
 
@@ -28,6 +28,14 @@ def test_leds_mismo_orden_letra_y_pin():
 
 def test_pin_del_dht():
     assert int(re.search(r"#define\s+PIN_DHT\s+(\d+)", SKETCH).group(1)) == PIN_DHT
+
+
+def test_pin_de_la_bocina():
+    assert int(re.search(r"#define\s+PIN_BUZZER\s+(\d+)", SKETCH).group(1)) == PIN_BUZZER
+
+
+def test_la_bocina_no_comparte_pin_con_los_leds_ni_con_el_dht():
+    assert PIN_BUZZER not in [led.pin for led in LEDS] + [PIN_DHT]
 
 
 def test_zonas_del_termometro():

@@ -43,7 +43,7 @@ class TerminalVistaMixin:
         self.e_cmd.pack(side="left", fill="x", expand=True, ipady=px(5))
         self.e_cmd.bind("<Return>", self.enviar_manual)
         BotonPildora(fila, "Enviar", self.enviar_manual, 90, 34, "relleno", f).pack(side="left", padx=(px(8), 0))
-        etiqueta(c, "Para probar a mano: PING · STATUS · LED G ON 200 · SEQ VIAL · TERMO OFF", f, T.TAM_MINI,
+        etiqueta(c, "Para probar a mano: PING · STATUS · LED G ON 200 · SEQ VIAL · BUZZ ALARMA · BUZZ OFF", f, T.TAM_MINI,
                  T.TEXTO_3).pack(anchor="w", pady=(px(8), 0))
 
         # --- derecha: puertos y placa, y subida del sketch
