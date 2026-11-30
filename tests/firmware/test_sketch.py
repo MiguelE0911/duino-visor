@@ -492,3 +492,123 @@ def test_musica_apaga_las_luces_al_acabar_y_al_parar(binario):
 def test_musica_para_la_secuencia(binario):
     s = pasiva(binario, "> SEQ VIAL", "t 100", "> BUZZ MUSICA NAVIDAD", "t 300", "> STATUS")
     assert "STATE SEQ OFF" in s or any(x.endswith("STATE SEQ OFF") for x in s)
+
+
+# ---------------------------------------------------------------- canal BLE (celular)
+def respuestas_ble(salida):
+    return [x[3:] for x in salida if x.startswith("b< ")]
+
+
+def notificaciones(salida):
+    """[(ms, bytes)] de cada notificación BLE. El shim aborta si un trozo pasa de 20 bytes."""
+    return [(int(m.group(1)), int(m.group(2))) for x in salida if (m := re.match(r"@(\d+) NOTIF (\d+)", x))]
+
+
+def test_ble_ping(binario):
+    s = correr(binario, "ble on", "b> PING", "t 50")
+    assert respuestas_ble(s) == ["PONG OAC-LEDS 1"]
+    assert respuestas(s) == []                                   # el puerto serie no se entera
+
+
+def test_ble_orden_partida_en_trozos(binario):
+    orden = f"LED {COLORES[-1]} BLINK 255 500 250"                 # 25 caracteres: llega en 2 trozos
+    s = correr(binario, "ble on", f"b> {orden}", "t 50", "pwm")
+    assert respuestas_ble(s) == [f"OK LED {COLORES[-1]}"]
+    assert ultimo_pwm(s)[PINES[COLORES[-1]]] == 255
+
+
+def test_ble_status_igual_que_por_serie_y_en_trozos(binario):
+    por_serie = respuestas(correr(binario, "> SEQ FANTASTICO", "> STATUS"))
+    s = correr(binario, "ble on", "b> SEQ FANTASTICO", "b> STATUS", "t 300")
+    assert sin_datos(respuestas_ble(s)) == por_serie
+    tiempos = [t for t, _ in notificaciones(s)]
+    assert len(tiempos) > 3
+    assert all(b - a >= 15 for a, b in zip(tiempos, tiempos[1:]))     # sin saturar la pila BLE
+
+
+def test_cada_canal_recibe_su_respuesta(binario):
+    c = COLORES[0]
+    s = correr(binario, "ble on", "> PING", f"b> LED {c} ON 10", "t 50")
+    assert respuestas(s) == ["PONG OAC-LEDS 1"]
+    assert respuestas_ble(s) == [f"OK LED {c}"]
+
+
+def test_ble_buzz_responde_por_ble(binario):
+    s = correr(binario, "ble on", "b> BUZZ TONO 1000 100", "b> BUZZ VOL 9", "t 300")
+    assert respuestas_ble(s) == ["OK BUZZ", "ERR volumen 1-5"]
+    assert respuestas(s) == []                                   # el puerto serie no se entera
+
+
+def test_data_sale_por_ambos_canales(binario):
+    s = correr(binario, "ble on", "> DHT 1000", "dht 24.0 51.0", "t 1100")
+    assert respuestas(s) == ["OK DHT", "DATA T=24.0 H=51.0"]
+    assert respuestas_ble(s) == ["DATA T=24.0 H=51.0"]
+
+
+def test_ble_linea_larga_se_descarta(binario):
+    s = correr(binario, "ble on", "b> " + "A" * 100, "b> PING", "t 100")
+    assert respuestas_ble(s) == ["ERR linea larga", "PONG OAC-LEDS 1"]
+
+
+def test_ble_sin_suscripcion_ejecuta_pero_no_notifica(binario):
+    c = COLORES[0]
+    s = correr(binario, "ble nosub", f"b> LED {c} ON 10", "t 50", "pwm")
+    assert notificaciones(s) == []
+    assert ultimo_pwm(s)[PINES[c]] == 10
+
+
+def test_ble_al_desconectar_vuelve_a_anunciar_y_olvida_lo_pendiente(binario):
+    s = correr(binario, "ble on", "b> STATUS", "ble off", "t 100", "ble on", "b> PING", "t 100")
+    assert sum(1 for x in s if x.endswith("ANUNCIO")) == 2             # al arrancar y al desconectarse
+    assert respuestas_ble(s) == ["PONG OAC-LEDS 1"]                    # nada del STATUS anterior
+
+
+# ----------------------------------- la placa simulada de la app del celular responde igual que el sketch
+ORDENES_COMPARADAS = [
+    "PING", "STATUS", "HOLA", "LED", "LED X ON 10", f"LED {COLORES[0]}{COLORES[0]} ON 1",
+    f"led {COLORES[0].lower()} on 10", f"LED {COLORES[0]} ON 300", f"LED {COLORES[0]} ON -1", f"LED {COLORES[0]} ON -0",
+    f"LED {COLORES[0]} ON abc", f"LED {COLORES[0]} ON", f"LED {COLORES[0]} ON 10 x y z", f"LED {COLORES[0]} OFF 3",
+    f"LED {COLORES[1]} BLINK 200 100 300", f"LED {COLORES[1]} BLINK 255 10 100", f"LED {COLORES[1]} BLINK 255 100 70000",
+    f"LED {COLORES[-1]} FADE 255 100", f"LED {COLORES[-1]} FADE 120 1500", f"LED {COLORES[-1]} SALTAR", "STATUS",
+    "DHT 500", "DHT 1000", "DHT", "TERMO 30 20", "TERMO 22", "TERMO 22 28", "STATUS", "TERMO OFF",
+    "SEQ", "SEQ FOO", "SEQ PAUSA", "SEQ SEGUIR", "SEQ VIAL 10", "SEQ VIAL rapido", "SEQ VIAL 150", "STATUS",
+    "SEQ PAUSA", "STATUS", "SEQ SEGUIR", "SEQ FANTASTICO", "STATUS", f"LED {COLORES[0]} ON 9", "STATUS",
+    "SEQ ALERTA 400", "SEQ OFF", "STATUS", "A" * 64, "A" * 63, "\tping\t",
+]
+
+
+def test_simulador_movil_responde_igual_que_el_sketch(binario):
+    if shutil.which("node") is None:
+        pytest.skip("se necesita node")
+    sketch = respuestas(correr(binario, *(f"> {o}" for o in ORDENES_COMPARADAS)))
+    puente = AQUI.parents[1] / "movil" / "pruebas" / "herramientas" / "puente.js"
+    r = subprocess.run(["node", str(puente), "responder"], input="\n".join(ORDENES_COMPARADAS) + "\n",
+                       capture_output=True, text=True, encoding="utf-8", timeout=30)
+    assert r.returncode == 0, r.stderr
+    assert respuestas(r.stdout.splitlines()) == sketch
+
+
+def separaciones(salida):
+    tiempos = [t for t, _ in notificaciones(salida)]
+    return [b - a for a, b in zip(tiempos, tiempos[1:])]
+
+
+@pytest.mark.parametrize("intervalo,minimo", [(45, 46), (30, 31), (7, 15)])
+def test_ble_un_trozo_por_intervalo_de_conexion(binario, intervalo, minimo):
+    # La radio del 101 descarta sin avisar lo que no cabe: nunca más de un trozo por intervalo (ni cada menos de 15 ms).
+    s = correr(binario, f"ble intervalo {intervalo}", "ble on", "b> SEQ FANTASTICO", "b> STATUS", "t 1000")
+    assert len(notificaciones(s)) > 3
+    assert min(separaciones(s)) >= minimo
+    assert sin_datos(respuestas_ble(s))[-1] == "OK STATUS"           # llega todo, solo que a su ritmo
+
+
+def test_ble_se_adapta_si_el_celular_cambia_el_intervalo(binario):
+    s = correr(binario, "ble intervalo 50", "ble on", "ble intervalo 15", "t 1100", "b> STATUS", "t 500")
+    assert max(separaciones(s)) < 50                                   # ya midió el intervalo nuevo
+
+
+def test_ble_pide_un_intervalo_corto_una_vez_por_conexion(binario):
+    s = correr(binario, "ble on", "t 5000", "ble off", "ble on", "t 2000")
+    pedidos = [x for x in s if "PIDE_INTERVALO" in x]
+    assert len(pedidos) == 2
+    assert all(x.endswith("PIDE_INTERVALO 15 30") for x in pedidos)

@@ -35,11 +35,13 @@ duino-visor/
 │       ├── tema.py             temas claro/oscuro, acentos y tipografía
 │       ├── constantes.py       textos y ajustes compartidos de la ventana
 │       ├── estado_led.py       variables editables de cada LED
-│       ├── vistas/             cabecera, luces, clima, terminal, detalles, ajustes (crean widgets)
-│       ├── controladores/      conexión, envío, espejo, secuencias, archivos, sensor, terminal
+│       ├── fichas.py           textos de la ficha de cada componente de la protoboard
+│       ├── vistas/             cabecera, luces, clima, terminal, configuracion, detalles, acerca (crean widgets)
+│       ├── controladores/      conexión, envío, espejo, secuencias, archivos, sensor, cambios, terminal
 │       └── widgets/            base, contenedores, botones, controles, luces, indicadores,
 │                               grafica y protoboard (dibujados en Canvas)
 ├── firmware/control_leds/      sketch (carpeta y archivo con el mismo nombre, como pide el IDE)
+├── movil/                      app del celular: página web con Web Bluetooth (index.html, css/, js/, pruebas/)
 ├── docs/                       ARQUITECTURA.md y capturas
 └── tests/                      misma estructura: dominio/, hardware/, almacenamiento/, ui/,
                                 firmware/ (contrato con el .ino y pruebas con g++) y test_arquitectura.py
@@ -48,7 +50,7 @@ duino-visor/
 ## Instalación y uso
 
 ```bash
-pip install -e .                # Python 3.10+; instala pyserial y el comando «duinovisor»
+pip install -e .                # Python 3.10+; instala pyserial, Pillow y el comando «duinovisor»
 # Linux (Ubuntu/Debian): Tkinter y permisos del puerto
 sudo apt install python3-tk
 sudo usermod -aG dialout $USER  # cerrar sesión y volver a entrar
@@ -86,6 +88,48 @@ La tercera pestaña reúne lo técnico para no depender del IDE:
 Probar a mano desde el Monitor Serie (9600 baudios, "Nueva línea"): `PING`, `LED G ON 128`,
 `LED Y BLINK 255 500 250`, `LED R FADE 200 2000`, `DHT 2000`, `TERMO 22 28`, `SEQ VIAL`, `SEQ PAUSA`,
 `SEQ SEGUIR`, `SEQ OFF`, `STATUS`, `BUZZ ALARMA`, `BUZZ OFF`, `BUZZ TIPO PASIVA`.
+
+## Aplicación del celular
+
+`movil/` es una página web que se conecta a la placa por **Bluetooth LE** (solo Arduino 101) y usa las mismas
+órdenes que el escritorio. Funciona en **Chrome o Edge** de Android y de la PC; **no en Safari de iPhone**
+(allí se puede usar el navegador gratuito Bluefy). Por seguridad, el navegador solo permite Bluetooth en páginas
+`https://` o en `localhost`.
+
+```bash
+cd movil
+python -m http.server 8000      # luego abrir http://localhost:8000 en Chrome o Edge
+node --test                     # pruebas de la app (Node 20 o más nuevo)
+node pruebas/herramientas/iconos.mjs   # rehace los íconos PNG si cambias iconos/*.svg (usa Edge o Chrome)
+```
+
+- **Publicada** en https://miguele0911.github.io/duino-visor/ (se actualiza sola con cada push a `main` o
+  `app-movil`). **Instalar en este dispositivo**, en la pantalla de conexión, la deja como una app más, con su
+  ícono; instalada **abre aunque no haya internet** (el Bluetooth no lo necesita), gracias a `sw.js`, que la
+  guarda y, con internet, siempre pide primero lo último publicado.
+- **Buscar placa** abre la lista de Bluetooth del navegador: elige `DuinoVisor`. Si la señal se pierde, la app
+  reintenta sola y lo avisa arriba.
+- **Probar sin placa** usa una placa simulada que responde igual que el sketch.
+- **Luces:** arriba, el **semáforo 3D** (como el del escritorio), qué controla las luces y encender o apagar
+  todas; tocar una luz del semáforo abre su tarjeta. Cada luz tiene su interruptor; al tocarla se abren el modo
+  (fija, parpadea, respira), el brillo y el ritmo. Abajo, las animaciones con su velocidad (muy lenta, lenta o
+  normal: desde el celular no se aceleran, porque el Bluetooth del 101 se trababa), pausa y detener. Cada cambio se envía al momento; si tocas rápido, en la fila solo queda el último cambio de cada luz.
+- **Clima:** termómetro y gota que se llena, gráfica de las últimas 60 lecturas y cada cuánto mide el sensor
+  (2 s a 1 min; desde el celular no se baja de 2 s para no cargar el Bluetooth). También el **semáforo según la
+  temperatura** (interruptor y umbrales con botones − y +; lo decide la placa), **avisos** por temperatura o
+  humedad máximas (franja roja y vibración, con la app abierta) y **Descargar lecturas (CSV)**, con el mismo
+  formato que el escritorio. El celular recuerda el semáforo y los avisos.
+- `STATUS` no dice si el semáforo térmico está activo ni cada cuánto mide el sensor: la app recuerda lo último
+  que envió y lo comprueba con las luces que devuelve `STATUS`, y deduce la frecuencia del tiempo entre lecturas.
+- **Probar un enlace malo sin placa:** `?pausa=30&perdida=0.1` en la dirección hace que la placa de
+  demostración entregue un trozo cada 30 ms y pierda el 10 %. «Mostrar detalles» cuenta los mensajes perdidos y
+  «Copiar registro» copia todo lo enviado y recibido, con su tiempo, para revisar un problema.
+- **Ajustes:** tema Automático (sigue al celular), Claro u Oscuro y los mismos 5 colores de acento que el
+  escritorio (también la luna o el sol de la cabecera cambia el tema); la conexión con **Desconectar** y, en
+  **Mostrar detalles**, el registro de mensajes y un campo para enviar órdenes a mano; y «Acerca de». La
+  apariencia también se abre sin placa, desde la pantalla de conexión.
+- Puede usarse a la vez que el escritorio por USB; cada uno recibe sus respuestas y los dos, las lecturas.
+  La app vuelve a leer el estado de la placa cada 5 s para enterarse de los cambios hechos desde la PC.
 
 ## Conexiones
 
@@ -131,15 +175,16 @@ los LEDs (3, 5, 6) no se ven afectados. En la Arduino 101 no se ha probado.
 Los LEDs salen de una sola lista, `LEDS` en `duinovisor/dominio/placa.py`. Para sumar uno (por ejemplo azul en
 el pin 9, el último con PWM libre en el 101):
 
-1. Una línea en `LEDS`: `Led("B", "Azul", "Luz azul", pin=9, color="#3b82f6", fila=3)`. `fila` es su
-   posición de arriba abajo en el semáforo.
+1. Una línea en `LEDS`: `Led("B", "Azul", "Luz azul", pin=9, color="#3b82f6", fila=3, columna=3)`. `fila` es
+   su posición de arriba abajo en el semáforo y `columna`, de izquierda a derecha en la vista protoboard.
 2. La misma línea en la tabla `leds[]` del sketch, en el mismo orden: `{ 'B',  9, M_OFF, 0, 0, 0, 0, 0, false, -1 },`
+   y en `LEDS` de `movil/js/catalogo.js`: `{ id: "B", nombre: "Azul", luz: "Luz azul", color: "#3b82f6", fila: 3 },`
 3. Montarlo como los otros: pin → 220 Ω → ánodo; cátodo → GND.
 
 El resto se adapta solo: protocolo, simulador, semáforo, protoboard, chips, editor y escenas. Las animaciones
 lo dejan apagado hasta que algún paso lo nombre: en Python, `(150, {"B": 255})` en
 `dominio/secuencias.py`; en el sketch, una columna más en ese paso. `tests/firmware/test_contrato.py`
-avisa si la lista de Python y la del sketch no coinciden. Las escenas guardadas antes no se podrán cargar,
+avisa si la lista de Python, la del sketch y la del celular no coinciden. Las escenas guardadas antes no se podrán cargar,
 porque les falta el LED nuevo.
 
 ## Protocolo (9600 baudios, texto, una orden por línea)
@@ -162,6 +207,27 @@ porque les falta el LED nuevo.
 | `DATA T=24.0 H=51.0` / `DATA ERR` | Cada periodo del DHT / el sensor no respondió |
 | `OK …` / `ERR <motivo>` | Respuesta a cada orden |
 
+### Por Bluetooth LE (celular, solo Arduino 101)
+
+Las órdenes y respuestas son **las mismas** que por el puerto serie; solo cambia el transporte.
+La placa se anuncia como **`DuinoVisor`** con los UUID del *Nordic UART Service*, así que también se
+puede probar con apps genéricas como nRF Connect o Serial Bluetooth Terminal.
+
+| Característica | UUID | Uso |
+| --- | --- | --- |
+| Servicio | `6E400001-B5A3-F393-E0A9-E50E24DCCA9E` | |
+| RX (escribir) | `6E400002-B5A3-F393-E0A9-E50E24DCCA9E` | El celular envía órdenes terminadas en `\n`, en trozos de hasta 20 bytes |
+| TX (notificar) | `6E400003-B5A3-F393-E0A9-E50E24DCCA9E` | La placa envía las respuestas en trozos de hasta 20 bytes; cada línea termina en `\n` |
+
+- Una línea puede llegar partida en varios trozos (p. ej. `STATE SEQ FANTASTICO 100 RUN`): hay que juntar
+  hasta el `\n`.
+- La placa envía **como mucho un trozo por intervalo de conexión** (y nunca más seguido que cada 15 ms): la radio
+  del 101 descarta sin avisar las notificaciones que no le caben. Mide el intervalo al conectar y cada segundo, y
+  al segundo de conectarse pide al celular un intervalo de 15 a 30 ms.
+- Cada orden se responde por el canal que la envió; `DATA` sale por los dos.
+- Al desconectarse el celular, la placa descarta lo pendiente y vuelve a anunciarse.
+- En placas sin BLE (p. ej. UNO) el sketch compila igual, solo con el puerto serie.
+
 ## La ventana
 
 ![DuinoVisor en tema claro](docs/vista_previa.png)
@@ -169,16 +235,41 @@ porque les falta el LED nuevo.
 - **Luces**: el semáforo ocupa el centro. Haz clic en una luz (o en su chip de abajo) y elige en el panel de la
   derecha qué hace: *Apagada*, *Encendida*, *Parpadea* o *Respira*, con su brillo y un ritmo *Lento / Normal /
   Rápido*. El conmutador **Semáforo | Protoboard** muestra el montaje real (placa, protoboard, resistencias,
-  cables y DHT11); ahí también se elige un LED con un clic, y al pasar el ratón se ve su pin.
-  Debajo, las **Animaciones** (secuencias). Los cambios se envían con **Aplicar cambios** (o Ctrl+Intro).
-- **Clima**: temperatura, humedad, gráfica de los últimos minutos, avisos y el semáforo según la temperatura.
-- **Mostrar detalles** enseña lo técnico: puerto serie y conexión, registro de órdenes enviadas y recibidas,
-  milisegundos exactos de cada LED, valor PWM, pin y cada cuánto se lee el sensor.
-- **⋯** abre el menú: guardar o cargar escena, exportar CSV y **Ajustes** (tema claro u oscuro y color de
-  acento). El botón de la luna o el sol cambia de tema al momento; la elección se recuerda.
+  cables y DHT11, con sombras, relieve y LEDs que iluminan la protoboard). En la protoboard:
+  - **Navegar**: la rueda del ratón acerca o aleja alrededor del puntero (con zoom suave), se arrastra para
+    moverse y la barra flotante tiene **− / % / + / ajustar**. Con el teclado: + y −, 0 para verlo todo, las
+    flechas para moverse. Un doble clic en un hueco también lo muestra todo.
+  - **Explorar**: al pasar el ratón por una pieza se ilumina su cable hasta el pin del Arduino y aparece una
+    ayuda. Un clic en un LED lo elige para editarlo; un clic en el DHT11 lo marca. La pieza elegida tiene un
+    anillo que «respira»; si es un LED encendido, se ve la corriente recorrer su cable, y con cada lectura del
+    sensor un pulso viaja hasta el pin 2.
+  - **Ficha**: una tarjeta flotante con qué es la pieza, a qué está conectada, qué hace y cómo está ahora (con su
+    brillo o la humedad en vivo). Entra deslizándose, se cierra con × o Esc y se reabre con el botón **Ficha** o
+    al hacer clic en otra pieza. Su botón lleva al editor del LED o a la pestaña Clima.
+
+  A la derecha, las **Animaciones** (secuencias). Los cambios se envían con **Aplicar cambios** (o Ctrl+Intro).
+- **Clima**: temperatura y humedad, la gráfica de los últimos minutos, los avisos y el semáforo según la
+  temperatura. Un conmutador cambia entre **Medidor y barras** y **Termómetro y gota** (un termómetro de tubo y
+  una gota que se llena con la humedad); la elección se recuerda.
+- **Configuración** reúne los ajustes, cada uno con una frase que explica qué cambia:
+  - **Conexión**: buscar el Arduino al abrir (se puede apagar), el puerto, *Conectar* y *Buscar de nuevo*.
+  - **Sensor**: cada cuánto se lee (de 1 s a 1 min; con los detalles abiertos, el valor exacto en ms).
+  - **Apariencia**: tema claro u oscuro y color de acento (el botón de la luna o el sol también cambia el tema).
+  - Las preferencias se guardan en `%APPDATA%/DuinoVisor/ajustes.json` (en Linux, `~/.config/duinovisor/`).
+- **Cambios sin aplicar**: en cuanto cambias algo que el Arduino todavía no tiene, aparece un aviso flotante
+  abajo a la derecha (sin mover nada de la ventana) con el botón **Aplicar cambios**. Al enviar muestra el progreso y después «Cambios aplicados»; si el
+  Arduino rechaza una orden explica el motivo y ofrece reintentar. Si deshaces el cambio, la barra se va.
+- **Mostrar detalles** enseña lo técnico: el registro de órdenes enviadas y recibidas, los milisegundos
+  exactos de cada LED, el valor PWM y el pin.
+- **⋯** abre el menú: guardar o cargar escena, exportar CSV, **Configuración** y **Acerca de DuinoVisor**
+  (qué es, sus autores y la asignatura).
 - En Windows con escalado de pantalla (125 %, 150 %) la ventana se dibuja a la resolución real, sin verse borrosa.
 
-![Vista de protoboard](docs/vista_protoboard.png)
+![Vista de protoboard con la ficha del LED elegido](docs/vista_protoboard.png)
+
+![Clima con termómetro y gota](docs/vista_clima.png)
+
+![Pestaña Configuración](docs/vista_configuracion.png)
 
 ## Secuencias y semáforo espejo
 
@@ -243,14 +334,16 @@ secuencia en marcha, la app envía `SEQ OFF` antes. El semáforo térmico, en ca
 
 ```bash
 pip install -e ".[pruebas]"
-python -m pytest -q             # 130 pruebas
+python -m pytest -q             # 181 pruebas
 ruff check duinovisor tests     # lint (reglas fijadas en pyproject.toml)
+cd movil && node --test         # 72 pruebas de la app del celular
 ```
 
 Las pruebas de comportamiento del sketch (`tests/firmware/test_sketch.py`) compilan el `.ino` con **g++** contra un
 Arduino simulado; sin g++ se omiten. Para instalarlo: en Windows `winget install BrechtSanders.WinLibs.POSIX.UCRT`
 (y abrir una terminal nueva), en Ubuntu/Debian `sudo apt install g++`. `tests/firmware/test_contrato.py` compara las
-tablas del sketch con las de Python y no necesita g++.
+tablas del sketch con las de Python y no necesita g++. Las pruebas que comparan la app del celular con Python y con
+el sketch necesitan **Node**; sin él se omiten.
 
 Para comprobar que el sketch compila para la placa sin subirlo, con el `arduino-cli` que trae el IDE:
 `arduino-cli compile --fqbn Intel:arc32:arduino_101 firmware/control_leds`.
