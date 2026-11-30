@@ -503,3 +503,14 @@ def test_subir_desconecta_ejecuta_y_reconecta(gui, monkeypatch):
     assert esperar(gui, lambda: not gui.subiendo, 10)
     assert any("hola desde el proceso" in x for x in lineas) and any("Listo" in x for x in lineas)
     assert reconectado == [True]
+
+
+def test_volumen_y_melodias_mandan_sus_comandos(gui):
+    app = gui
+    app.conectar_demo()
+    app.v_vol.set(2)
+    assert app.sim.volumen == 2 and app.v_vol_txt.get() == "2 de 5"
+    app.tocar_melodia("CUMPLE")
+    assert app.sim.melodia == "CUMPLE"
+    app.tocar_melodia("PARAR")
+    assert app.sim.melodia is None

@@ -14,6 +14,7 @@ uint32_t shim_millis = 0;
 float shim_dht_t = 24.0f, shim_dht_h = 50.0f;
 SerialShim Serial;
 static std::map<int,int> ultimo;
+void shim_dw_log(uint8_t pin, int val) { printf("@%u DW P%d %d\n", shim_millis, pin, val); }
 void shim_tone_log(uint8_t pin, unsigned int hz, unsigned long ms) {
   printf("@%u TONE P%d %u %lu\n", shim_millis, pin, hz, ms);
 }

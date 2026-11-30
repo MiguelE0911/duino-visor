@@ -9,6 +9,7 @@ from duinovisor.ui import tema as T
 from duinovisor.ui.widgets.base import entrada, etiqueta
 from duinovisor.ui.widgets.botones import BotonIcono, BotonPildora, Segmentado
 from duinovisor.ui.widgets.contenedores import Tarjeta
+from duinovisor.ui.widgets.controles import Deslizador
 
 ANCHO_PANEL = 300
 
@@ -25,8 +26,10 @@ class TerminalVistaMixin:
         self.vistas["terminal"] = vt
 
         # --- consola: todo lo que se envía y recibe, más la salida de la subida
-        tcon = Tarjeta(vt, "Terminal", f, llenar=True)
-        tcon.grid(row=0, column=0, sticky="nsew", padx=(0, px(7)), pady=(0, px(14)))
+        izq = tk.Frame(vt, bg=T.FONDO)
+        izq.grid(row=0, column=0, sticky="nsew", padx=(0, px(7)), pady=(0, px(14)))
+        tcon = Tarjeta(izq, "Terminal", f, llenar=True)
+        tcon.pack(fill="both", expand=True)
         c = tcon.contenido
         marco = tk.Frame(c, bg=T.SUPERFICIE_2)
         marco.pack(fill="both", expand=True)
@@ -43,8 +46,28 @@ class TerminalVistaMixin:
         self.e_cmd.pack(side="left", fill="x", expand=True, ipady=px(5))
         self.e_cmd.bind("<Return>", self.enviar_manual)
         BotonPildora(fila, "Enviar", self.enviar_manual, 90, 34, "relleno", f).pack(side="left", padx=(px(8), 0))
-        etiqueta(c, "Para probar a mano: PING · STATUS · LED G ON 200 · SEQ VIAL · BUZZ ALARMA · BUZZ OFF", f, T.TAM_MINI,
+        etiqueta(c, "Para probar a mano: PING · STATUS · LED G ON 200 · SEQ VIAL · BUZZ ALARMA · BUZZ MUSICA CUMPLE · BUZZ OFF", f, T.TAM_MINI,
                  T.TEXTO_3).pack(anchor="w", pady=(px(8), 0))
+
+        # --- bocina: volumen y melodías (las luces siguen a la música)
+        tbo = Tarjeta(izq, "Bocina", f)
+        tbo.pack(fill="x", pady=(px(12), 0))
+        b = tbo.contenido
+        fila_vol = tk.Frame(b, bg=T.SUPERFICIE)
+        fila_vol.pack(fill="x")
+        etiqueta(fila_vol, "Volumen", f).pack(side="left")
+        etiqueta(fila_vol, "", f, color=T.TEXTO, textvariable=self.v_vol_txt).pack(side="right")
+        Deslizador(b, self.v_vol, 1, 5, ancho=ANCHO_PANEL + 120).pack(anchor="w")
+        etiqueta(b, "El volumen solo cambia la bocina activa (la pasiva suena siempre igual).", f, T.TAM_MINI,
+                 T.TEXTO_3).pack(anchor="w", pady=(0, px(10)))
+        melodias = tk.Frame(b, bg=T.SUPERFICIE)
+        melodias.pack(anchor="w")
+        for texto, clave, ancho in (("Estrellita", "ESTRELLITA", 110), ("Cumpleaños", "CUMPLE", 120),
+                                    ("Navidad", "NAVIDAD", 100)):
+            BotonPildora(melodias, texto, lambda c=clave: self.tocar_melodia(c), ancho, 34, "relleno", f,
+                         T.SUPERFICIE).pack(side="left", padx=(0, px(8)))
+        BotonPildora(melodias, "Parar", lambda: self.tocar_melodia("PARAR"), 80, 34, "fantasma", f,
+                     T.SUPERFICIE).pack(side="left")
 
         # --- derecha: puertos y placa, y subida del sketch
         der = tk.Frame(vt, bg=T.FONDO)

@@ -40,6 +40,36 @@ class TerminalMixin:
                 self.log("Aviso: este comando no pasa por Aplicar, así que el semáforo y los controles de la "
                          "ventana no lo reflejan.", "info")
 
+    def _bocina_libre(self) -> bool:
+        """Hay placa conectada y no está ocupada con Aplicar o con una subida (su «OK» se confundiría)."""
+        return self.enlace.conectado and not self.subiendo and self.paso_actual is None and not self.pendientes
+
+    def cambiar_volumen(self):
+        """La barra de volumen manda `BUZZ VOL n` a la placa (solo cambia la bocina activa)."""
+        v = max(1, min(5, int(self.v_vol.get())))
+        self.v_vol_txt.set(f"{v} de 5")
+        if not self._bocina_libre():
+            return
+        try:
+            self.enlace.enviar(f"BUZZ VOL {v}")
+        except Exception:
+            pass
+
+    def tocar_melodia(self, nombre: str):
+        """Botones de música: `BUZZ MUSICA nombre` (o PARAR), con el volumen de la barra."""
+        if not self.enlace.conectado:
+            self.log("No hay conexión. Conecta la placa primero.", "err")
+            return
+        if not self._bocina_libre():
+            self.log("Espera a que termine la subida o Aplicar.", "err")
+            return
+        try:
+            if nombre != "PARAR":
+                self.enlace.enviar(f"BUZZ VOL {max(1, min(5, int(self.v_vol.get())))}")
+            self.enlace.enviar(f"BUZZ MUSICA {nombre}")
+        except Exception as e:
+            self.log(f"No se pudo enviar: {e}", "err")
+
     def _sonar_alarma(self):
         """Pide a la bocina de la placa tres pitidos cuando salta una alarma de la app.
 

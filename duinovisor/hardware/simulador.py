@@ -35,6 +35,9 @@ class ArduinoSimulado:
         self.zona = -1
         self.seq = SecuenciaLocal()
         self.sonido = True              # BUZZ ON / OFF
+        self.bocina_activa = True       # BUZZ TIPO ACTIVA / PASIVA
+        self.volumen = 5                # BUZZ VOL 1-5
+        self.melodia = None             # BUZZ MUSICA nombre (None = parada)
         self.alarmas_sonadas = 0        # cuántas veces la app pidió BUZZ ALARMA con el sonido encendido
         self._stop = threading.Event()
         self._hilo = None
@@ -154,12 +157,23 @@ class ArduinoSimulado:
             self.sonido = tok[1] == "ON"
         elif len(tok) == 2 and tok[1] == "ALARMA":
             self.alarmas_sonadas += 1 if self.sonido else 0
+        elif len(tok) == 3 and tok[1] == "TIPO" and tok[2] in ("ACTIVA", "PASIVA"):
+            self.bocina_activa = tok[2] == "ACTIVA"
+        elif len(tok) == 3 and tok[1] == "VOL":
+            v = self._num(tok[2])
+            if v is None or not 1 <= v <= 5:
+                return ["ERR volumen 1-5"]
+            self.volumen = v
+        elif len(tok) == 3 and tok[1] == "MUSICA":
+            if tok[2] not in ("ESTRELLITA", "CUMPLE", "NAVIDAD", "PARAR"):
+                return ["ERR musica ESTRELLITA | CUMPLE | NAVIDAD | PARAR"]
+            self.melodia = None if tok[2] == "PARAR" else tok[2]
         elif len(tok) == 4 and tok[1] == "TONO":
             hz, ms = self._num(tok[2]), self._num(tok[3])
             if hz is None or ms is None or not 100 <= hz <= 5000 or not 20 <= ms <= 2000:
                 return ["ERR tono 100-5000 Hz, 20-2000 ms"]
         else:
-            return ["ERR uso BUZZ ON | OFF | ALARMA | TONO hz ms"]
+            return ["ERR uso BUZZ ON | OFF | ALARMA | TONO hz ms | TIPO ACTIVA|PASIVA"]
         return ["OK BUZZ"]
 
     def _led(self, tok, ahora):

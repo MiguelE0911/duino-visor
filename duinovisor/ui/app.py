@@ -130,6 +130,8 @@ class App(CabeceraMixin, LucesMixin, ClimaMixin, TerminalVistaMixin, DetallesMix
         self.v_puerto = tk.StringVar()
         self.v_placa = tk.StringVar(value=placa_por_id(self.prefs.get("placa", "")).id)
         self.v_cmd = tk.StringVar()                                # comando a mano de la terminal
+        self.v_vol = tk.IntVar(value=5)                            # volumen de la bocina activa (1-5)
+        self.v_vol_txt = tk.StringVar(value="5 de 5")
         self.v_cli = tk.StringVar()
         self.v_info_subida = tk.StringVar()
         self.v_sem = tk.StringVar(value="Sin conexión")
@@ -160,6 +162,7 @@ class App(CabeceraMixin, LucesMixin, ClimaMixin, TerminalVistaMixin, DetallesMix
         for v in (self.v_dht, self.v_termo, self.v_tmin, self.v_tmax):
             v.trace_add("write", lambda *_: self.al_cambiar())
         self.v_placa.trace_add("write", lambda *_: self._cambio_placa())
+        self.v_vol.trace_add("write", lambda *_: self.cambiar_volumen())
         self.v_puerto.trace_add("write", lambda *_: self._cambio_puerto())
 
     # ------------------------------------------------------------------ interfaz

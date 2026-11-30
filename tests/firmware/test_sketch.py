@@ -276,7 +276,7 @@ def test_brillo_en_coincide_con_el_sketch_en_fade_y_blink(binario):
         assert valor == esperado, f"t={t}"
 
 
-# ---- bocina pasiva ----
+# ---- bocina (pasiva con tone; la activa se prueba más abajo) ----
 def tonos(salida):
     """[(ms, hz, duracion)] de cada llamada a tone() en el pin de la bocina."""
     return [(int(m.group(1)), int(m.group(3)), int(m.group(4))) for x in salida
@@ -284,67 +284,211 @@ def tonos(salida):
             int(m.group(3)) > 0]
 
 
+def pasiva(binario, *lineas):
+    """Como correr(), pero con la bocina en modo pasiva (tone())."""
+    return correr(binario, "> BUZZ TIPO PASIVA", *lineas)
+
+
 def test_buzz_tono_suena_una_vez(binario):
-    s = correr(binario, "> BUZZ TONO 1000 100", "t 500")
+    s = pasiva(binario, "> BUZZ TONO 1000 100", "t 500")
     assert tonos(s) == [(0, 1000, 100)] and "OK BUZZ" in respuestas(s)
 
 
 def test_buzz_alarma_son_tres_pitidos(binario):
-    s = correr(binario, "> BUZZ ALARMA", "t 1000")
+    s = pasiva(binario, "> BUZZ ALARMA", "t 1000")
     assert tonos(s) == [(0, 2000, 150), (250, 2000, 150), (500, 2000, 150)]
 
 
 def test_buzz_off_silencia_la_alarma_y_on_la_devuelve(binario):
-    assert tonos(correr(binario, "> BUZZ OFF", "> BUZZ ALARMA", "t 1000")) == []
-    assert len(tonos(correr(binario, "> BUZZ OFF", "> BUZZ ON", "> BUZZ ALARMA", "t 1000"))) == 3
+    assert tonos(pasiva(binario, "> BUZZ OFF", "> BUZZ ALARMA", "t 1000")) == []
+    assert len(tonos(pasiva(binario, "> BUZZ OFF", "> BUZZ ON", "> BUZZ ALARMA", "t 1000"))) == 3
 
 
 def test_buzz_tono_suena_aunque_este_en_silencio(binario):
-    assert len(tonos(correr(binario, "> BUZZ OFF", "> BUZZ TONO 1000 100", "t 300"))) == 1
+    assert len(tonos(pasiva(binario, "> BUZZ OFF", "> BUZZ TONO 1000 100", "t 300"))) == 1
 
 
 def test_buzz_errores(binario):
     s = correr(binario, "> BUZZ", "> BUZZ TONO 1000", "> BUZZ TONO 50 100", "> BUZZ TONO 1000 5000", "> BUZZ HOLA")
-    uso, tono = "ERR uso BUZZ ON | OFF | ALARMA | TONO hz ms", "ERR tono 100-5000 Hz, 20-2000 ms"
+    uso = "ERR uso BUZZ ON | OFF | ALARMA | TONO hz ms | TIPO ACTIVA|PASIVA"
+    tono = "ERR tono 100-5000 Hz, 20-2000 ms"
     assert respuestas(s) == [uso, uso, tono, tono, uso]
     assert tonos(s) == []
 
 
 def test_el_rojo_pita_cada_600_ms_y_se_calla_al_apagarlo(binario):
-    s = correr(binario, "> LED R ON 255", "t 1300")
+    s = pasiva(binario, "> LED R ON 255", "t 1300")
     assert [(t, hz) for t, hz, _ in tonos(s)] == [(0, 800), (600, 800), (1200, 800)]
-    s = correr(binario, "> LED R ON 255", "t 700", "> LED R OFF", "t 2000")
+    s = pasiva(binario, "> LED R ON 255", "t 700", "> LED R OFF", "t 2000")
     assert [t for t, _, _ in tonos(s)] == [0, 600]
 
 
-def test_el_verde_y_el_amarillo_no_pitan(binario):
-    assert tonos(correr(binario, "> LED G ON 255", "> LED Y ON 255", "t 2000")) == []
+def test_el_verde_no_pita(binario):
+    assert tonos(pasiva(binario, "> LED G ON 255", "t 2000")) == []
 
 
 def test_buzz_off_calla_el_rojo(binario):
-    assert tonos(correr(binario, "> BUZZ OFF", "> LED R ON 255", "t 2000")) == []
+    assert tonos(pasiva(binario, "> BUZZ OFF", "> LED R ON 255", "t 2000")) == []
 
 
 def test_secuencia_vial_pita_al_cambiar_de_color_y_con_el_rojo(binario):
-    s = correr(binario, "> SEQ VIAL", "t 12000")
+    s = pasiva(binario, "> SEQ VIAL", "t 12000")
     cambios = [t for t, hz, _ in tonos(s) if hz == 1500]
     rojo = [t for t, hz, _ in tonos(s) if hz == 800]
     assert cambios == [0, 5000, 6500, 11500]                   # verde, amarillo, rojo y otra vez verde
     assert rojo == [6560 + 600 * k for k in range(9)]            # solo mientras está en rojo
+    amarillo = [t for t, hz, _ in tonos(s) if hz == 1200]
+    assert amarillo and all(5000 <= t < 6500 for t in amarillo)  # solo mientras está en amarillo
 
 
 def test_secuencia_rapida_no_pita_en_cada_paso(binario):
-    s = correr(binario, "> SEQ FANTASTICO", "t 2000")
+    s = pasiva(binario, "> SEQ FANTASTICO", "t 2000")
     assert [hz for _, hz, _ in tonos(s) if hz == 1500] == []    # sus pasos duran 150 ms: menos que el mínimo
 
 
 def test_termometro_pita_al_cambiar_de_zona(binario):
-    s = correr(binario, "> TERMO 22 28", "dht 25 50", "t 2300")
-    assert tonos(s) == [(2000, 1500, 60)]                       # templado = amarillo: un pitido, sin rojo
-    s = correr(binario, "> TERMO 22 28", "dht 30 50", "t 3300")
+    s = pasiva(binario, "> TERMO 22 28", "dht 25 50", "t 2300")
+    assert [x for x in tonos(s) if x[1] == 1500] == [(2000, 1500, 60)]     # templado = amarillo: un aviso de cambio
+    assert all(hz in (1500, 1200) for _, hz, _ in tonos(s))                # y los pitidos del amarillo, sin rojo
+    s = pasiva(binario, "> TERMO 22 28", "dht 30 50", "t 3300")
     assert tonos(s)[0] == (2000, 1500, 60) and all(hz == 800 for _, hz, _ in tonos(s)[1:]) and len(tonos(s)) > 2
 
 
 def test_la_bocina_sigue_funcionando_al_desbordar_millis(binario):
-    s = correr(binario, "start 4294966700", "> LED R ON 255", "t 1500")
+    s = correr(binario, "> BUZZ TIPO PASIVA", "start 4294966700", "> LED R ON 255", "t 1500")
     assert len(tonos(s)) >= 2
+
+
+# ---- bocina activa (la predeterminada): solo se enciende y se apaga ----
+def pulsos(salida):
+    """[(ms, 1|0)] de cada escritura digital al pin de la bocina, sin la de arranque."""
+    esc = [(int(m.group(1)), int(m.group(3))) for x in salida
+           if (m := re.match(r"@(\d+) DW P(\d+) (\d+)", x)) and int(m.group(2)) == PIN_BUZZER]
+    return esc[1:]
+
+
+def test_bocina_activa_por_defecto_no_usa_tone(binario):
+    s = correr(binario, "> BUZZ TONO 1000 100", "> BUZZ ALARMA", "> LED R ON 255", "t 1500")
+    assert tonos(s) == [] and pulsos(s)
+
+
+def test_bocina_activa_buzz_tono_es_un_pulso(binario):
+    assert pulsos(correr(binario, "> BUZZ TONO 1000 100", "t 300")) == [(0, 1), (100, 0)]
+
+
+def test_bocina_activa_alarma_son_tres_pulsos(binario):
+    s = correr(binario, "> BUZZ ALARMA", "t 1000")
+    assert pulsos(s) == [(0, 1), (150, 0), (250, 1), (400, 0), (500, 1), (650, 0)]
+
+
+def test_bocina_activa_rojo_pulsa_cada_600_ms(binario):
+    s = correr(binario, "> LED R ON 255", "t 1300")
+    assert pulsos(s) == [(0, 1), (120, 0), (600, 1), (720, 0), (1200, 1)]
+
+
+def test_bocina_activa_cambio_de_color_es_un_pulso_corto(binario):
+    s = correr(binario, "> SEQ VIAL", "t 5200")
+    assert pulsos(s)[:4] == [(0, 1), (60, 0), (5000, 1), (5060, 0)]       # luego sigue pitando el amarillo
+
+
+def test_bocina_activa_buzz_off_la_apaga_al_instante(binario):
+    s = correr(binario, "> BUZZ TONO 1000 1500", "t 100", "> BUZZ OFF", "t 100")
+    assert pulsos(s) == [(0, 1), (100, 0)]
+
+
+def test_cambiar_el_tipo_de_bocina_apaga_la_que_sonaba_y_pasa_a_tone(binario):
+    s = correr(binario, "> BUZZ TONO 1000 1500", "t 50", "> BUZZ TIPO PASIVA", "> BUZZ TONO 1200 100", "t 300")
+    assert pulsos(s) == [(0, 1), (50, 0)] and tonos(s) == [(50, 1200, 100)]
+    s = correr(binario, "> BUZZ TIPO PASIVA", "> BUZZ TIPO ACTIVA", "> BUZZ TONO 1200 100", "t 300")
+    assert tonos(s) == [] and pulsos(s)[-2:] == [(0, 1), (100, 0)]
+
+
+def test_bocina_tipo_invalido(binario):
+    uso = "ERR uso BUZZ ON | OFF | ALARMA | TONO hz ms | TIPO ACTIVA|PASIVA"
+    assert respuestas(correr(binario, "> BUZZ TIPO", "> BUZZ TIPO LOCA")) == [uso, uso]
+
+
+# ---- amarillo y música ----
+def test_el_amarillo_pita_cada_250_ms_y_se_calla_al_apagarlo(binario):
+    s = pasiva(binario, "> LED Y ON 255", "t 1000", "> LED Y OFF", "t 1000")
+    ms = [t for t, _, _ in tonos(s)]
+    assert ms[:4] == [0, 250, 500, 750] and all(t < 1100 for t in ms)
+
+
+def test_el_amarillo_parpadeando_pita_con_cada_destello(binario):
+    s = pasiva(binario, "> LED Y BLINK 255 250 250", "t 1000")
+    assert len(tonos(s)) >= 3
+
+
+def test_secuencia_alerta_pita_con_el_amarillo(binario):
+    s = pasiva(binario, "> SEQ ALERTA", "t 3000")
+    assert len(tonos(s)) >= 4
+
+
+def test_bocina_activa_amarillo_da_pulsos(binario):
+    s = correr(binario, "> LED Y ON 255", "t 1000")
+    assert tonos(s) == [] and len(pulsos(s)) >= 6
+
+
+def test_musica_toca_las_notas_de_estrellita(binario):
+    s = pasiva(binario, "> BUZZ MUSICA ESTRELLITA", "t 3000")
+    assert "OK BUZZ" in respuestas(s)
+    assert [h for _, h, _ in tonos(s)][:7] == [262, 262, 392, 392, 440, 440, 392]
+
+
+def test_musica_parar_la_corta(binario):
+    s = pasiva(binario, "> BUZZ MUSICA CUMPLE", "t 1000", "> BUZZ MUSICA PARAR", "t 3000")
+    assert all(t <= 1000 for t, _, _ in tonos(s))
+
+
+def test_musica_buzz_off_la_corta(binario):
+    s = pasiva(binario, "> BUZZ MUSICA NAVIDAD", "t 500", "> BUZZ OFF", "t 3000")
+    assert all(t <= 500 for t, _, _ in tonos(s))
+
+
+def test_musica_activa_marca_el_ritmo_sin_tone(binario):
+    s = correr(binario, "> BUZZ MUSICA ESTRELLITA", "t 3000")
+    assert tonos(s) == [] and len(pulsos(s)) >= 12
+
+
+def test_musica_nombre_invalido(binario):
+    s = correr(binario, "> BUZZ MUSICA NOEXISTE")
+    assert "ERR musica ESTRELLITA | CUMPLE | NAVIDAD | PARAR" in respuestas(s)
+
+
+# ---- volumen (solo la activa) ----
+def test_volumen_5_enciende_del_todo_y_menos_usa_pwm(binario):
+    s = correr(binario, "> BUZZ TONO 1000 100", "t 300")
+    assert pulsos(s) == [(0, 1), (100, 0)] and cambios_pwm(s, PIN_BUZZER) == []
+    s = correr(binario, "> BUZZ VOL 2", "> BUZZ TONO 1000 100", "t 300")
+    assert cambios_pwm(s, PIN_BUZZER) == [(0, 30)] and pulsos(s) == [(100, 0)]
+
+
+def test_volumen_no_cambia_la_pasiva(binario):
+    s = pasiva(binario, "> BUZZ VOL 1", "> BUZZ TONO 1000 100", "t 300")
+    assert tonos(s) == [(0, 1000, 100)] and cambios_pwm(s, PIN_BUZZER) == []
+
+
+@pytest.mark.parametrize("v", ["0", "6", "x"])
+def test_volumen_invalido(binario, v):
+    assert "ERR volumen 1-5" in respuestas(correr(binario, f"> BUZZ VOL {v}"))
+
+
+# ---- las luces siguen la melodía ----
+def test_musica_las_luces_siguen_las_notas(binario):
+    s = pasiva(binario, "> BUZZ MUSICA CUMPLE", "t 1000")
+    assert [c for c in cambios_pwm(s, 3) if c[1]][0] == (1, 150)                     # 1.ª nota: rojo
+    assert [c for c in cambios_pwm(s, 5) if c[1]][0] == (301, 150)                   # 2.ª (a los 300 ms): verde
+    assert [c for c in cambios_pwm(s, 6) if c[1]][0] == (401, 150)                   # 3.ª: amarillo
+
+
+def test_musica_apaga_las_luces_al_acabar_y_al_parar(binario):
+    s = pasiva(binario, "> BUZZ MUSICA CUMPLE", "t 20000", "pwm")
+    assert ultimo_pwm(s) == {3: 0, 5: 0, 6: 0}
+    s = pasiva(binario, "> BUZZ MUSICA CUMPLE", "t 500", "> BUZZ MUSICA PARAR", "t 50", "pwm")
+    assert ultimo_pwm(s) == {3: 0, 5: 0, 6: 0}
+
+
+def test_musica_para_la_secuencia(binario):
+    s = pasiva(binario, "> SEQ VIAL", "t 100", "> BUZZ MUSICA NAVIDAD", "t 300", "> STATUS")
+    assert "STATE SEQ OFF" in s or any(x.endswith("STATE SEQ OFF") for x in s)

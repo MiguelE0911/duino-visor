@@ -3,7 +3,7 @@
  *
  * 3 LEDs con PWM (pines 3, 5, 6, tabla `leds[]`) + sensor DHT11 (pin 2).
  * Placa: Arduino 101 o Mega 2560 (en la 101 solo 3, 5, 6 y 9 tienen PWM; en un UNO también valen).
- * Bocina pasiva en el pin 8 (tone): pitidos del semáforo y alarma.
+ * Bocina en el pin 8 (activa por defecto; también pasiva con tone): pitidos del semáforo y alarma.
  * Protocolo de texto por puerto serie a 9600 baudios, una orden por línea.
  * NUNCA se usa delay(): todo se planifica con millis().
  *
@@ -15,7 +15,7 @@
 #include <DHT.h>
 
 #define PIN_DHT      2
-#define PIN_BUZZER   8       // bocina pasiva: pata + al pin (con 100 Ω si quieres), pata - a GND
+#define PIN_BUZZER   8       // bocina: pata + (la larga) al pin, pata - a GND
 #define MAX_LINEA    63      // más largo que esto se descarta
 #define MAX_TOKENS   6
 #define HISTERESIS   1.0f    // grados que hay que bajar para cambiar de zona (TERMO)
@@ -80,7 +80,11 @@ bool     seqPausa = false;
 uint32_t seqInicioPaso = 0;
 uint32_t seqRestante = 0;           // ms que le faltaban al paso al pausar
 
-// ---- bocina pasiva (tone) ----
+// ---- bocina ----
+// Activa (la de fondo sellado): suena sola con un tono fijo al darle corriente; aquí solo se enciende y se apaga.
+// Pasiva (se ve la placa verde por debajo): necesita que la placa genere el tono con tone().
+// `BUZZ TIPO ACTIVA|PASIVA` cambia de tipo sin volver a subir el sketch.
+#define BOCINA_ACTIVA_INICIAL 1
 #define TONO_CAMBIO_HZ     1500    // un pitido corto cuando el semáforo cambia de color
 #define TONO_CAMBIO_MS     60
 #define TONO_ROJO_HZ       800     // con el rojo encendido: un pitido cada PERIODO_ROJO_MS
@@ -90,11 +94,52 @@ uint32_t seqRestante = 0;           // ms que le faltaban al paso al pausar
 #define TONO_ALARMA_MS     150
 #define TONO_ALARMA_PAUSA  100
 #define PASO_MIN_PITIDO    300     // los pasos de secuencia más cortos que esto no pitan
+#define TONO_AMARILLO_HZ   1200    // con el amarillo encendido o parpadeando: un pitido cada PERIODO_AMARILLO_MS
+#define TONO_AMARILLO_MS   100
+#define PERIODO_AMARILLO_MS 250
+// Volumen de la bocina activa (BUZZ VOL 1-5): se baja encendiéndola solo una parte del tiempo (PWM del pin 8).
+// 5 = encendida del todo. Con la pasiva no hace nada: tone() siempre suena igual de fuerte.
+const uint8_t DUTY_VOL[] = { 0, 10, 30, 70, 140, 255 };
+uint8_t  volumen = 5;
 bool     sonidoActivo = true;      // BUZZ OFF silencia los pitidos automáticos y la alarma
+bool     bocinaActiva = BOCINA_ACTIVA_INICIAL;
+bool     bocinaSuena = false;      // bocina activa encendida ahora
+uint32_t bocinaApagar = 0;
 uint16_t pitidoHz = 0, pitidoMs = 0, pitidoPausa = 0;
 uint8_t  pitidosFaltan = 0;
 uint32_t pitidoSiguiente = 0;      // hasta cuándo suena el pitido actual (con su pausa)
 uint32_t proximoRojo = 0;
+uint32_t proximoAmarillo = 0;
+
+// ---- música (BUZZ MUSICA nombre): la pasiva toca las notas; la activa solo marca el ritmo ----
+struct Nota { uint16_t hz; uint16_t ms; };     // hz = 0: silencio
+#define NA 400                                  // negra
+#define NB 800                                  // blanca
+const Nota MEL_ESTRELLITA[] = {
+  {262,NA},{262,NA},{392,NA},{392,NA},{440,NA},{440,NA},{392,NB},
+  {349,NA},{349,NA},{330,NA},{330,NA},{294,NA},{294,NA},{262,NB},
+  {392,NA},{392,NA},{349,NA},{349,NA},{330,NA},{330,NA},{294,NB},
+  {392,NA},{392,NA},{349,NA},{349,NA},{330,NA},{330,NA},{294,NB},
+  {262,NA},{262,NA},{392,NA},{392,NA},{440,NA},{440,NA},{392,NB},
+  {349,NA},{349,NA},{330,NA},{330,NA},{294,NA},{294,NA},{262,NB} };
+const Nota MEL_CUMPLE[] = {
+  {392,300},{392,100},{440,400},{392,400},{523,400},{494,800},
+  {392,300},{392,100},{440,400},{392,400},{587,400},{523,800},
+  {392,300},{392,100},{784,400},{659,400},{523,400},{494,400},{440,400},
+  {698,300},{698,100},{659,400},{523,400},{587,400},{523,800} };
+const Nota MEL_NAVIDAD[] = {
+  {330,250},{330,250},{330,500},{330,250},{330,250},{330,500},
+  {330,250},{392,250},{262,375},{294,125},{330,1000},
+  {349,250},{349,250},{349,375},{349,125},{349,250},{330,250},{330,250},{330,125},{330,125},
+  {330,250},{294,250},{294,250},{330,250},{294,500},{392,500} };
+struct DefMel { const char *nombre; const Nota *notas; uint8_t n; };
+const DefMel MELODIAS[] = {
+  { "ESTRELLITA", MEL_ESTRELLITA, LARGO(MEL_ESTRELLITA) },
+  { "CUMPLE",     MEL_CUMPLE,     LARGO(MEL_CUMPLE) },
+  { "NAVIDAD",    MEL_NAVIDAD,    LARGO(MEL_NAVIDAD) } };
+const DefMel *melodia = NULL;                   // NULL = no suena música
+uint8_t  notaActual = 0;
+uint32_t notaSiguiente = 0;
 
 // ---- búfer de entrada ----
 char    linea[MAX_LINEA + 1];
@@ -148,8 +193,34 @@ void cancelarAutomatismos() {
 }
 
 // ======================================================================
-// Bocina pasiva. tone() con duración suena sola, así que nada aquí espera.
+// Bocina. Nada aquí espera: tone() con duración suena sola y la activa se apaga con millis().
 // ======================================================================
+void sonar(uint16_t hz, uint16_t ms, uint32_t ahora) {
+  if (bocinaActiva) {
+    if (volumen >= 5) digitalWrite(PIN_BUZZER, HIGH);
+    else analogWrite(PIN_BUZZER, DUTY_VOL[volumen]);
+    bocinaSuena = true;
+    bocinaApagar = ahora + ms;
+  } else {
+    tone(PIN_BUZZER, hz, ms);
+  }
+}
+
+void apagarTodos();
+void fijarLed(Led &l, uint8_t b);
+#define BRILLO_MUSICA 150
+// Las luces siguen la melodía: cada nota enciende un LED distinto (rojo, verde, amarillo, ...); en el silencio, ninguno.
+void detenerMusica() {
+  if (melodia != NULL) { melodia = NULL; apagarTodos(); }
+}
+
+void silenciarBocina() {
+  detenerMusica();
+  noTone(PIN_BUZZER);
+  digitalWrite(PIN_BUZZER, LOW);
+  bocinaSuena = false;
+}
+
 void pitar(uint16_t hz, uint16_t ms, uint8_t veces, uint16_t pausa) {
   pitidoHz = hz; pitidoMs = ms; pitidoPausa = pausa; pitidosFaltan = veces;
   pitidoSiguiente = millis();
@@ -159,21 +230,47 @@ void pitidoDeCambio() {                      // el semáforo cambió de color
   if (sonidoActivo && pitidosFaltan == 0) pitar(TONO_CAMBIO_HZ, TONO_CAMBIO_MS, 1, 0);
 }
 
-bool rojoEncendido() {
-  Led *r = ledPorId('R');
-  return r != NULL && r->modo != M_OFF && r->brillo > 0;
+bool encendido(char id) {
+  Led *l = ledPorId(id);
+  return l != NULL && l->modo != M_OFF && l->brillo > 0;
+}
+bool rojoEncendido()     { return encendido('R'); }
+bool amarilloEncendido() { return encendido('Y'); }
+
+// Una nota por llamada; el 85 % de cada nota suena y el resto queda en silencio para separarlas.
+void actualizarMusica(uint32_t ahora) {
+  if ((int32_t)(ahora - notaSiguiente) < 0) return;
+  if (notaActual >= melodia->n) { detenerMusica(); return; }
+  const Nota &n = melodia->notas[notaActual];
+  for (uint8_t i = 0; i < N_LEDS; i++) fijarLed(leds[i], (n.hz > 0 && i == notaActual % N_LEDS) ? BRILLO_MUSICA : 0);
+  notaActual++;
+  if (n.hz > 0) sonar(n.hz, (uint16_t)(n.ms * 85UL / 100), ahora);
+  notaSiguiente = ahora + n.ms;
 }
 
 void actualizarBocina(uint32_t ahora) {
+  if (melodia != NULL) {                                       // la música manda sobre los pitidos automáticos
+    if (bocinaSuena && (int32_t)(ahora - bocinaApagar) >= 0) { digitalWrite(PIN_BUZZER, LOW); bocinaSuena = false; }
+    actualizarMusica(ahora);
+    return;
+  }
+  if (bocinaSuena && (int32_t)(ahora - bocinaApagar) >= 0) {   // se acabó el pitido de la bocina activa
+    digitalWrite(PIN_BUZZER, LOW);
+    bocinaSuena = false;
+  }
   if ((int32_t)(ahora - pitidoSiguiente) < 0) return;          // el pitido anterior sigue sonando
   if (pitidosFaltan > 0) {
-    tone(PIN_BUZZER, pitidoHz, pitidoMs);
+    sonar(pitidoHz, pitidoMs, ahora);
     pitidosFaltan--;
     pitidoSiguiente = ahora + pitidoMs + pitidoPausa;
   } else if (sonidoActivo && rojoEncendido() && (int32_t)(ahora - proximoRojo) >= 0) {
-    tone(PIN_BUZZER, TONO_ROJO_HZ, TONO_ROJO_MS);
+    sonar(TONO_ROJO_HZ, TONO_ROJO_MS, ahora);
     proximoRojo = ahora + PERIODO_ROJO_MS;
     pitidoSiguiente = ahora + TONO_ROJO_MS;
+  } else if (sonidoActivo && amarilloEncendido() && (int32_t)(ahora - proximoAmarillo) >= 0) {
+    sonar(TONO_AMARILLO_HZ, TONO_AMARILLO_MS, ahora);
+    proximoAmarillo = ahora + PERIODO_AMARILLO_MS;
+    pitidoSiguiente = ahora + TONO_AMARILLO_MS;
   }
 }
 
@@ -367,16 +464,34 @@ void procesarComando(char *texto) {
     if (n == 2 && strcmp(tok[1], "ON") == 0) {
       sonidoActivo = true;
     } else if (n == 2 && strcmp(tok[1], "OFF") == 0) {
-      sonidoActivo = false; pitidosFaltan = 0; noTone(PIN_BUZZER);
+      sonidoActivo = false; pitidosFaltan = 0; silenciarBocina();
+    } else if (n == 3 && strcmp(tok[1], "TIPO") == 0 &&
+               (strcmp(tok[2], "ACTIVA") == 0 || strcmp(tok[2], "PASIVA") == 0)) {
+      silenciarBocina();
+      bocinaActiva = (strcmp(tok[2], "ACTIVA") == 0);
     } else if (n == 2 && strcmp(tok[1], "ALARMA") == 0) {
       if (sonidoActivo) pitar(TONO_ALARMA_HZ, TONO_ALARMA_MS, 3, TONO_ALARMA_PAUSA);
+    } else if (n == 3 && strcmp(tok[1], "VOL") == 0) {
+      if (!numero(tok[2], a) || a < 1 || a > 5) { Serial.println("ERR volumen 1-5"); return; }
+      volumen = (uint8_t)a;
+    } else if (n == 3 && strcmp(tok[1], "MUSICA") == 0) {
+      if (strcmp(tok[2], "PARAR") == 0) { silenciarBocina(); }
+      else {
+        const DefMel *m = NULL;
+        for (uint8_t i = 0; i < LARGO(MELODIAS); i++) if (strcmp(tok[2], MELODIAS[i].nombre) == 0) m = &MELODIAS[i];
+        if (m == NULL) { Serial.println("ERR musica ESTRELLITA | CUMPLE | NAVIDAD | PARAR"); return; }
+        silenciarBocina();
+        seqDef = NULL; seqPausa = false;                         // la música manda sobre las luces
+        apagarTodos();
+        melodia = m; notaActual = 0; notaSiguiente = ahora;
+      }
     } else if (n == 4 && strcmp(tok[1], "TONO") == 0) {          // un pitido suelto, aunque esté en silencio
       if (!numero(tok[2], a) || !numero(tok[3], b) || a < 100 || a > 5000 || b < 20 || b > 2000) {
         Serial.println("ERR tono 100-5000 Hz, 20-2000 ms"); return;
       }
-      tone(PIN_BUZZER, (unsigned int)a, (unsigned long)b);
+      sonar((uint16_t)a, (uint16_t)b, ahora);
     } else {
-      Serial.println("ERR uso BUZZ ON | OFF | ALARMA | TONO hz ms"); return;
+      Serial.println("ERR uso BUZZ ON | OFF | ALARMA | TONO hz ms | TIPO ACTIVA|PASIVA"); return;
     }
     Serial.println("OK BUZZ");
 
@@ -483,6 +598,7 @@ void setup() {
   Serial.begin(9600);
   dht.begin();
   pinMode(PIN_BUZZER, OUTPUT);
+  digitalWrite(PIN_BUZZER, LOW);
   for (uint8_t i = 0; i < N_LEDS; i++) {
     pinMode(leds[i].pin, OUTPUT);
     analogWrite(leds[i].pin, 0);

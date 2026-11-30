@@ -59,7 +59,9 @@ def test_simulador_bocina_contesta_como_la_placa_y_cuenta_las_alarmas():
     assert s.procesar("BUZZ ALARMA") == ["OK BUZZ"] and s.alarmas_sonadas == 1      # en silencio no cuenta
     assert s.procesar("BUZZ ON") == ["OK BUZZ"] and s.procesar("buzz tono 1000 100") == ["OK BUZZ"]
     assert s.procesar("BUZZ TONO 50 100") == ["ERR tono 100-5000 Hz, 20-2000 ms"]
-    assert s.procesar("BUZZ") == ["ERR uso BUZZ ON | OFF | ALARMA | TONO hz ms"]
+    assert s.procesar("BUZZ TIPO PASIVA") == ["OK BUZZ"] and not s.bocina_activa
+    assert s.procesar("BUZZ TIPO XX") == ["ERR uso BUZZ ON | OFF | ALARMA | TONO hz ms | TIPO ACTIVA|PASIVA"]
+    assert s.procesar("BUZZ") == ["ERR uso BUZZ ON | OFF | ALARMA | TONO hz ms | TIPO ACTIVA|PASIVA"]
 
 
 def test_enlace_con_el_simulador():
@@ -159,3 +161,15 @@ def test_enlace_junta_lineas_que_llegan_en_trozos():
         assert recibidos == [("rx", "DATA T=24.0 H=51.0"), ("rx", "OK LED R")]
     finally:
         e.cerrar()
+
+
+def test_simulador_buzz_musica():
+    s = ArduinoSimulado()
+    assert s.procesar("BUZZ MUSICA CUMPLE") == ["OK BUZZ"]
+    assert s.procesar("BUZZ MUSICA XX") == ["ERR musica ESTRELLITA | CUMPLE | NAVIDAD | PARAR"]
+
+
+def test_simulador_buzz_vol():
+    s = ArduinoSimulado()
+    assert s.procesar("BUZZ VOL 3") == ["OK BUZZ"]
+    assert s.procesar("BUZZ VOL 9") == ["ERR volumen 1-5"]
