@@ -34,6 +34,7 @@ export const ARCHIVOS = [
   "js/vistas/clima.js",
   "js/vistas/comunes.js",
   "js/vistas/luces.js",
+  "js/vistas/placa.js",
   "js/vistas/semaforo.js",
 ];
 

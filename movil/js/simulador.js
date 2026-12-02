@@ -19,6 +19,11 @@ export class PlacaSimulada {
     this.termo = [22, 28];
     this.zona = -1;
     this.seq = new SecuenciaLocal();
+    this.sonido = true;
+    this.volumen = 5;
+    this.melodia = null;
+    this.matriz = { activa: true, brillo: 4, giro: 0 };
+    this.lcdMapa = 1;
   }
 
   // Temperatura y humedad que «mide»: varían despacio, en enteros como el DHT11.
@@ -44,6 +49,9 @@ export class PlacaSimulada {
       }
       case "TERMO": return this._termo(tok);
       case "SEQ": return this._seq(tok, ahora);
+      case "BUZZ": return this._buzz(tok);
+      case "MAT": return this._mat(tok);
+      case "LCD": return this._lcd(tok);
       case "STATUS": return this._status(ahora);
       default: return ["ERR comando"];
     }
@@ -111,6 +119,49 @@ export class PlacaSimulada {
         return ["ERR modo"];
     }
     return [`OK LED ${tok[1]}`];
+  }
+
+  // La bocina, la matriz y la pantalla del demo no suenan ni se ven: contestan como la placa y recuerdan el ajuste.
+  _buzz(tok) {
+    const n = tok.length, a = numero(tok[2]);
+    if (n === 2 && (tok[1] === "ON" || tok[1] === "OFF")) this.sonido = tok[1] === "ON";
+    else if (n === 2 && tok[1] === "ALARMA") { /* suena si el sonido está activo */ }
+    else if (n === 3 && tok[1] === "TIPO" && (tok[2] === "ACTIVA" || tok[2] === "PASIVA")) { /* sin efecto aquí */ }
+    else if (n === 3 && tok[1] === "VOL") {
+      if (a === null || a < 1 || a > 5) return ["ERR volumen 1-5"];
+      this.volumen = a;
+    } else if (n === 3 && tok[1] === "MUSICA") {
+      if (!["ESTRELLITA", "CUMPLE", "NAVIDAD", "PARAR"].includes(tok[2])) return ["ERR musica ESTRELLITA | CUMPLE | NAVIDAD | PARAR"];
+      this.melodia = tok[2] === "PARAR" ? null : tok[2];
+    } else if (n === 4 && tok[1] === "TONO") {
+      const hz = numero(tok[2]), ms = numero(tok[3]);
+      if (hz === null || ms === null || hz < 100 || hz > 5000 || ms < 20 || ms > 2000) return ["ERR tono 100-5000 Hz, 20-2000 ms"];
+    } else return ["ERR uso BUZZ ON | OFF | ALARMA | TONO hz ms | TIPO ACTIVA|PASIVA"];
+    return ["OK BUZZ"];
+  }
+
+  _mat(tok) {
+    const n = tok.length, a = numero(tok[2]);
+    if (n === 2 && (tok[1] === "ON" || tok[1] === "OFF")) this.matriz.activa = tok[1] === "ON";
+    else if (n === 3 && tok[1] === "BRILLO") {
+      if (a === null || a < 0 || a > 15) return ["ERR brillo 0-15"];
+      this.matriz.brillo = a;
+    } else if (n === 3 && tok[1] === "GIRO") {
+      if (a === null || a < 0 || a > 3) return ["ERR giro 0-3"];
+      this.matriz.giro = a;
+    } else return ["ERR uso MAT ON | OFF | BRILLO 0-15 | GIRO 0-3"];
+    return ["OK MAT"];
+  }
+
+  _lcd(tok) {
+    if (tok.length === 1) return ["OK LCD 27"];
+    if (tok.length === 3 && tok[1] === "MAPA") {
+      const a = numero(tok[2]);
+      if (a === null || a < 1 || a > 2) return ["ERR mapa 1-2"];
+      this.lcdMapa = a;
+      return [`OK LCD MAPA ${a}`];
+    }
+    return ["ERR comando"];
   }
 
   _termo(tok) {

@@ -136,3 +136,25 @@ test("cuenta las respuestas que no llegan", async () => {
   assert.equal(envio.perdidas, 1);
   assert.deepEqual(perdidas, ["STATUS"]);
 });
+
+test("«LCD» se confirma con «OK LCD 27» (o 3F) y «LCD MAPA 2» con «OK LCD MAPA 2»", async () => {
+  const { envio } = preparar();
+  const p = envio.enviar("LCD");
+  await tic();
+  assert.equal(envio.recibir("OK LCD 27"), true);
+  assert.equal((await p).respuesta.texto, "LCD 27");
+  const q = envio.enviar("LCD MAPA 2");
+  await tic();
+  assert.equal(envio.recibir("OK LCD MAPA 2"), true);
+  await q;
+  assert.equal(confirmacionDe("BUZZ VOL 3"), "BUZZ");
+  assert.equal(confirmacionDe("MAT ON"), "MAT");
+});
+
+test("«LCD» sin pantalla falla con el ERR de la placa", async () => {
+  const { envio } = preparar();
+  const p = envio.enviar("LCD");
+  await tic();
+  envio.recibir("ERR sin pantalla");
+  await assert.rejects(p, (e) => e.codigo === "ERR" && /sin pantalla/.test(e.message));
+});

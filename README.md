@@ -122,12 +122,16 @@ node pruebas/herramientas/iconos.mjs   # rehace los íconos PNG si cambias icono
 - `STATUS` no dice si el semáforo térmico está activo ni cada cuánto mide el sensor: la app recuerda lo último
   que envió y lo comprueba con las luces que devuelve `STATUS`, y deduce la frecuencia del tiempo entre lecturas.
 - **Probar un enlace malo sin placa:** `?pausa=30&perdida=0.1` en la dirección hace que la placa de
-  demostración entregue un trozo cada 30 ms y pierda el 10 %. «Mostrar detalles» cuenta los mensajes perdidos y
-  «Copiar registro» copia todo lo enviado y recibido, con su tiempo, para revisar un problema.
+  demostración entregue un trozo cada 30 ms y pierda el 10 %. Ajustes → Conexión cuenta los mensajes perdidos y
+  «Copiar registro» (en la pestaña Placa) copia todo lo enviado y recibido, con su tiempo, para revisar un problema.
+- **Placa:** la bocina (sonido, volumen de 1 a 5, las melodías y «Probar la bocina»), la matriz de LEDs 8x8
+  (encendida, brillo y giro), la pantalla LCD («Probar la pantalla» y el mapa de pines) y la **Terminal**: el
+  registro de lo enviado y recibido y un campo para escribir cualquier orden a mano (`BUZZ VOL 3`, `MAT ON`...).
+  La placa no cuenta cómo tiene la bocina ni la matriz: la app muestra lo último que le envió y lo olvida al
+  reconectar.
 - **Ajustes:** tema Automático (sigue al celular), Claro u Oscuro y los mismos 5 colores de acento que el
-  escritorio (también la luna o el sol de la cabecera cambia el tema); la conexión con **Desconectar** y, en
-  **Mostrar detalles**, el registro de mensajes y un campo para enviar órdenes a mano; y «Acerca de». La
-  apariencia también se abre sin placa, desde la pantalla de conexión.
+  escritorio (también la luna o el sol de la cabecera cambia el tema); la conexión con **Desconectar**; y
+  «Acerca de». La apariencia también se abre sin placa, desde la pantalla de conexión.
 - Puede usarse a la vez que el escritorio por USB; cada uno recibe sus respuestas y los dos, las lecturas.
   La app vuelve a leer el estado de la placa cada 5 s para enterarse de los cambios hechos desde la PC.
 
@@ -371,7 +375,7 @@ secuencia en marcha, la app envía `SEQ OFF` antes. El semáforo térmico, en ca
 pip install -e ".[pruebas]"
 python -m pytest -q             # 181 pruebas
 ruff check duinovisor tests     # lint (reglas fijadas en pyproject.toml)
-cd movil && node --test         # 72 pruebas de la app del celular
+cd movil && node --test         # 78 pruebas de la app del celular
 ```
 
 Las pruebas de comportamiento del sketch (`tests/firmware/test_sketch.py`) compilan el `.ino` con **g++** contra un

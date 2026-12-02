@@ -252,6 +252,10 @@ input[type="range"]:focus-visible { border-radius: 8px; }
 
 /* ---------- clima ---------- */
 .vista-clima { display: flex; flex-direction: column; gap: 16px; }
+.vista-placa { display: flex; flex-direction: column; gap: 16px; }
+.rejilla-botones { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.rejilla-botones .boton { min-height: 44px; padding: 8px 12px; }
+.boton-melodia[aria-pressed="true"] { background: var(--acento); color: var(--acento-texto); border-color: var(--acento); }
 .clima { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .medida { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 16px 12px; text-align: center; }
 .medida .etiqueta { color: var(--texto-suave); font-weight: 600; }
@@ -336,7 +340,7 @@ input[type="range"]:focus-visible { border-radius: 8px; }
 /* ---------- pestañas ---------- */
 .pestanas {
   position: fixed; inset: auto 0 0 0; z-index: 5;
-  display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
   padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
   background: var(--superficie); border-top: 1px solid var(--borde);
 }

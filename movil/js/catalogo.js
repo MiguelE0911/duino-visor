@@ -60,6 +60,14 @@ export const LUZ_DE_ZONA = [
 ];
 export const NOMBRES_ZONA = ["Fresco", "Templado", "Calor"];   // uno por zona de LUZ_DE_ZONA
 
+// Bocina, matriz y pantalla (órdenes BUZZ, MAT y LCD del sketch). La bocina y la matriz no cuentan su estado:
+// la app recuerda lo último que envió. Las melodías son las de MELODIAS[] del sketch.
+export const MELODIAS = [["ESTRELLITA", "Estrellita"], ["CUMPLE", "Cumpleaños feliz"], ["NAVIDAD", "Navidad"]];
+export const VOLUMEN_MIN = 1;
+export const VOLUMEN_MAX = 5;
+export const MAT_BRILLO_MAX = 15;
+export const MAT_GIRO_MAX = 3;
+
 // Lo que se elige en la pantalla en vez de milisegundos (igual que ui/constantes.py del escritorio).
 export const RITMOS = {
   BLINK: { lento: 1000, normal: 500, rapido: 200 },

@@ -7,7 +7,8 @@ import { Envio } from "./envio.js";
 import { apagar, encender, estaEncendida, mismaLuz, ordenesTodas, trasOrdenSeq } from "./luces.js";
 import { POR_DEFECTO, cargar as cargarPrefs, guardar as guardarPrefsEn } from "./preferencias.js";
 import {
-  brilloEn, comandoDht, comandoLed, comandoSeq, comandoTermo, interpretar, ledConfig, leerStatus, lineaValida,
+  brilloEn, comandoDht, comandoLcd, comandoLed, comandoMatriz, comandoMusica, comandoSeq, comandoSonido, comandoTermo,
+  comandoTono, comandoVolumen, interpretar, ledConfig, leerStatus, lineaValida,
 } from "./protocolo.js";
 import { TransporteDemo } from "./simulador.js";
 import { TransporteBle, motivoSinBluetooth } from "./transporte.js";
@@ -15,10 +16,11 @@ import { ACENTO_POR_DEFECTO, TEMA_POR_DEFECTO, acentoValido, resolverTema, temaV
 import { crearVistaApariencia } from "./vistas/ajustes.js";
 import { crearVistaClima } from "./vistas/clima.js";
 import { crearVistaLuces } from "./vistas/luces.js";
+import { crearVistaPlaca } from "./vistas/placa.js";
 
 const CADA_CUANTO_STATUS_MS = 5000;
 const CALMA_ANTES_DE_STATUS_MS = 3000;   // la consulta periódica espera a que dejes de tocar
-const MAX_REGISTRO = 80;          // líneas visibles en «Mostrar detalles»
+const MAX_REGISTRO = 80;          // líneas visibles en la terminal
 const MAX_REGISTRO_COPIA = 600;   // líneas que se guardan para «Copiar registro»
 
 const ESPERA_UMBRAL_MS = 600;     // los − / + del semáforo térmico esperan a que dejes de tocar para enviar
@@ -32,7 +34,12 @@ const prefs = cargarPrefs(almacen);
 const umbralesValidos = ({ tmin, tmax }) => Number.isInteger(tmin) && Number.isInteger(tmax) && tmin < tmax;
 if (!umbralesValidos(prefs.termo)) prefs.termo = { ...POR_DEFECTO.termo };
 
+// La placa no dice cómo tiene la bocina, la matriz ni la pantalla: se recuerda lo último que se le envió.
+const placaInicial = () => ({ sonido: true, volumen: 5, melodia: null, matriz: { activa: true, brillo: 4, giro: 0 }, lcdMapa: 1 });
+
 const app = {
+  placa: placaInicial(),
+  vistaPlaca: null,
   transporte: null,
   envio: null,
   esDemo: false,
@@ -132,6 +139,8 @@ function conectar(transporte, esDemo) {
     },
   });
   app.danadas = 0;
+  app.placa = placaInicial();
+  app.vistaPlaca?.pintar(app.placa);
   app.registro = [];
   app.t0Registro = performance.now();
   $("registro").replaceChildren();
@@ -368,7 +377,7 @@ const accionesLuces = {
   detener: () => ordenAnimacion("SEQ OFF"),
 };
 
-// Orden escrita en «Mostrar detalles». Después se vuelve a leer el estado para que se vea el cambio.
+// Orden escrita en la terminal. Después se vuelve a leer el estado para que se vea el cambio.
 async function enviarAMano(texto) {
   const orden = texto.trim().toUpperCase();
   if (!orden || !app.transporte?.conectado) return;
@@ -421,9 +430,9 @@ function mostrarConectado(si) {
   }
 }
 
-// Muestra una pantalla: "conexion", "luces", "clima" o "ajustes". Ajustes también se abre sin placa (desde la
+// Muestra una pantalla: "conexion", "luces", "clima", "placa" o "ajustes". Ajustes también se abre sin placa (desde la
 // pantalla de conexión, con «Volver»); entonces no muestra la tarjeta de la conexión.
-const PANTALLAS = ["conexion", "luces", "clima", "ajustes"];
+const PANTALLAS = ["conexion", "luces", "clima", "placa", "ajustes"];
 function mostrar(nombre) {
   for (const p of PANTALLAS) $(`pantalla-${p}`).hidden = p !== nombre;
   for (const b of document.querySelectorAll(".pestana")) {
@@ -617,9 +626,14 @@ function exportar() {
   mostrarMensaje(`Se descargaron ${lecturas.length} ${lecturas.length === 1 ? "lectura" : "lecturas"}.`);
 }
 
-// Una orden escrita a mano en «Mostrar detalles» también puede cambiar el sensor o el semáforo.
+// Una orden escrita a mano en la terminal también puede cambiar el sensor, el semáforo, la bocina, la matriz o la pantalla.
 function anotarOrdenAMano(orden) {
   const p = orden.split(/\s+/);
+  if (p[0] === "BUZZ" || p[0] === "MAT" || p[0] === "LCD") {
+    anotarPlaca(p);
+    pintarPlaca();
+    return;
+  }
   if (p[0] === "DHT") {
     app.periodo = Number(p[1]);
     app.tiemposData = [];
@@ -633,6 +647,66 @@ function anotarOrdenAMano(orden) {
   }
   pintarClima();
 }
+
+// ---------------------------------------------------------------- bocina, matriz y pantalla
+// Recuerda lo que la placa aceptó (la orden ya fue confirmada con OK).
+function anotarPlaca(p) {
+  const v = Number(p[2]);
+  const { placa } = app;
+  if (p[0] === "BUZZ") {
+    if (p[1] === "ON" || p[1] === "OFF") placa.sonido = p[1] === "ON";
+    else if (p[1] === "VOL") placa.volumen = v;
+    else if (p[1] === "MUSICA") placa.melodia = p[2] === "PARAR" ? null : p[2];
+  } else if (p[0] === "MAT") {
+    if (p[1] === "ON" || p[1] === "OFF") placa.matriz.activa = p[1] === "ON";
+    else if (p[1] === "BRILLO") placa.matriz.brillo = v;
+    else if (p[1] === "GIRO") placa.matriz.giro = v;
+  } else if (p[0] === "LCD" && p[1] === "MAPA") {
+    placa.lcdMapa = v;
+  }
+}
+
+function pintarPlaca() {
+  app.vistaPlaca?.pintar(app.placa);
+}
+
+// Envía una orden de la pestaña Placa; si la placa la acepta, se recuerda. Devuelve la respuesta o null.
+async function ordenPlaca(orden, clave) {
+  if (!app.transporte?.conectado) return null;
+  app.ultimaOrden = Date.now();
+  try {
+    const r = await app.envio.enviar(orden, { clave });
+    anotarPlaca(orden.split(/\s+/));
+    return r;
+  } catch (e) {
+    avisarFallo(e);
+    return null;
+  } finally {
+    pintarPlaca();
+  }
+}
+
+const accionesPlaca = {
+  sonido: (si) => ordenPlaca(comandoSonido(si), "BUZZ SONIDO"),
+  volumen: (v) => ordenPlaca(comandoVolumen(v), "BUZZ VOL"),
+  melodia: (nombre) => ordenPlaca(comandoMusica(nombre), "BUZZ MUSICA"),
+  async tono() {
+    if (await ordenPlaca(comandoTono(1000, 200), "BUZZ TONO") && !app.placa.sonido) {
+      mostrarMensaje("La bocina está en silencio: el tono de prueba suena igual.");
+    }
+  },
+  async matriz({ activa, brillo, giro }) {
+    const antes = app.placa.matriz;
+    if (activa !== antes.activa) await ordenPlaca(comandoMatriz(activa ? "ON" : "OFF"), "MAT ONOFF");
+    else if (brillo !== antes.brillo) await ordenPlaca(comandoMatriz("BRILLO", brillo), "MAT BRILLO");
+    else if (giro !== antes.giro) await ordenPlaca(comandoMatriz("GIRO", giro), "MAT GIRO");
+  },
+  async lcdProbar() {
+    const r = await ordenPlaca(comandoLcd(), "LCD");
+    if (r) mostrarMensaje(`Pantalla encontrada (dirección 0x${r.respuesta.texto.replace("LCD ", "")}). Se vuelve a arrancar.`);
+  },
+  lcdMapa: (n) => ordenPlaca(comandoLcd(n), "LCD MAPA"),
+};
 
 const accionesClima = {
   async frecuencia(ms) {
@@ -717,7 +791,7 @@ async function copiarRegistro() {
   }
 }
 
-// Diagnóstico en «Mostrar detalles»: si la comunicación se traba, aquí se ve por qué.
+// Diagnóstico en Ajustes → Conexión: si la comunicación se traba, aquí se ve por qué.
 function pintarDiagnostico() {
   const perdidas = app.envio?.perdidas ?? 0;
   $("det-perdidas").textContent = perdidas === 0 && app.danadas === 0
@@ -758,6 +832,8 @@ function mostrarMensaje(texto, error = false) {
 function iniciar() {
   app.vista = crearVistaLuces($("vista-luces"), accionesLuces);
   app.vistaClima = crearVistaClima($("vista-clima"), accionesClima);
+  app.vistaPlaca = crearVistaPlaca($("vista-placa"), accionesPlaca);
+  pintarPlaca();
   app.vistaAjustes = crearVistaApariencia($("vista-ajustes"), {
     tema: (tema) => cambiarApariencia({ tema }),
     acento: (acento) => cambiarApariencia({ acento }),

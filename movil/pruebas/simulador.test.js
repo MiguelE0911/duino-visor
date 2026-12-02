@@ -55,3 +55,21 @@ test("el transporte de demostración responde por el mismo camino que el Bluetoo
   t.desconectar();
   assert.deepEqual(estados, ["conectando", "conectado", "desconectado"]);
 });
+
+test("la placa simulada contesta BUZZ, MAT y LCD como el sketch", () => {
+  const p = new PlacaSimulada();
+  for (const orden of ["BUZZ ON", "buzz vol 2", "BUZZ MUSICA CUMPLE", "BUZZ MUSICA PARAR", "BUZZ TONO 1000 200", "BUZZ ALARMA"]) {
+    assert.deepEqual(p.procesar(orden, 0), ["OK BUZZ"], orden);
+  }
+  assert.equal(p.volumen, 2);
+  assert.deepEqual(p.procesar("BUZZ VOL 9", 0), ["ERR volumen 1-5"]);
+  assert.deepEqual(p.procesar("BUZZ MUSICA XX", 0), ["ERR musica ESTRELLITA | CUMPLE | NAVIDAD | PARAR"]);
+  assert.deepEqual(p.procesar("BUZZ TONO 50 100", 0), ["ERR tono 100-5000 Hz, 20-2000 ms"]);
+  assert.deepEqual(p.procesar("MAT BRILLO 9", 0), ["OK MAT"]);
+  assert.equal(p.matriz.brillo, 9);
+  assert.deepEqual(p.procesar("MAT GIRO 7", 0), ["ERR giro 0-3"]);
+  assert.deepEqual(p.procesar("MAT", 0), ["ERR uso MAT ON | OFF | BRILLO 0-15 | GIRO 0-3"]);
+  assert.deepEqual(p.procesar("LCD", 0), ["OK LCD 27"]);
+  assert.deepEqual(p.procesar("LCD MAPA 2", 0), ["OK LCD MAPA 2"]);
+  assert.deepEqual(p.procesar("LCD MAPA 5", 0), ["ERR mapa 1-2"]);
+});

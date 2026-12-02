@@ -66,7 +66,9 @@ export class Envio {
       return true;
     }
     const esperado = confirmacionDe(item.orden);
-    if ((m.tipo === "PONG" && esperado === null) || (m.tipo === "OK" && m.texto === esperado)) {
+    // «LCD» se responde «OK LCD 27» (o 3F, la dirección que encontró) y «LCD MAPA n», «OK LCD MAPA n».
+    const eslcd = esperado === "LCD" && m.tipo === "OK" && m.texto.startsWith("LCD ");
+    if ((m.tipo === "PONG" && esperado === null) || (m.tipo === "OK" && m.texto === esperado) || eslcd) {
       this._terminar(item, () => item.resolver({ respuesta: m, estados: item.estados }));
       return true;
     }
