@@ -44,6 +44,9 @@ LEDS: tuple[Led, ...] = (
 DHT = Sensor("DHT", "DHT11", pin=2,
              descripcion="Un sensor que mide la temperatura (de 0 a 50 °C, con unos 2 °C de margen) y la "
                          "humedad del aire (de 20 a 90 %). Envía las dos medidas por un solo cable de datos.")
+PIN_MATRIZ_DIN = 11    # matriz de LEDs 8x8 (MAX7219); en el sketch, PIN_MAT_DIN/CLK/CS
+PIN_MATRIZ_CLK = 12
+PIN_MATRIZ_CS = 10
 PIN_BUZZER = 8        # bocina pasiva (tone); en el sketch, PIN_BUZZER
 SENSORES: tuple[Sensor, ...] = (DHT,)
 

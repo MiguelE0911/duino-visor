@@ -160,4 +160,8 @@ class TerminalMixin:
             self.log("Reconectando con la placa…" if ok else "La subida falló. Reconectando con la placa…", "info")
             self.actualizar_puertos(silencioso=True)      # la Arduino 101 puede reaparecer con otro número de COM
             if (self.v_puerto.get() or "").strip() == puerto:
-                self.after(1500, self.conectar)
+                # La Arduino 101 se reinicia y tarda unos segundos en volver a aparecer: se espera y, si aún no
+                # está, conexion.py reintenta unas veces antes de dar el error.
+                es_101 = self.v_placa.get() == "101"
+                self._reintentos_conexion = 6 if es_101 else 2
+                self.after(7000 if es_101 and ok else 1500, self.conectar)

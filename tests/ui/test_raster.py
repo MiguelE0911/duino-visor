@@ -44,3 +44,16 @@ def test_mesa_y_sprite_de_led():
     assert apagado.size == encendido.size and mitad == pytest.approx(apagado.width / 2, abs=1)
     borde = (int(mitad - D.R_LED - 12), int(mitad))                     # fuera de la cúpula: solo el resplandor
     assert apagado.getpixel(borde)[3] == 0 and encendido.getpixel(borde)[3] > 0
+
+
+def test_los_modulos_lcd_matriz_y_bocina_caben_en_la_escena():
+    z = 0.5
+    lienzo = raster.LienzoImagen(D.ESCENA[0] * z, D.ESCENA[1] * z, z, (0, 0), 1.0)
+    p = D.Pincel(lienzo, z, "Arial", 1.0, T.SUPERFICIE_2)
+    D.modulo_lcd(p)
+    D.modulo_matriz(p)
+    D.modulo_bocina(p)
+    D.cables_modulos(p, {"5V": D.col_x(28), "GND_LCD": D.col_x(27), "GND_MAT": D.col_x(26), "GND_BUZ": D.col_x(25)})
+    img = lienzo.imagen()
+    assert img.getpixel((int((D.X_MOD + 200) * z), int((D.LCD_Y + 40) * z)))[3] == 255        # el cristal del LCD
+    assert img.getpixel((int(D.BUZ_C[0] * z), int((D.BUZ_C[1] - 15) * z)))[3] == 255          # el cuerpo de la bocina

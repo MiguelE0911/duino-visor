@@ -20,7 +20,7 @@ class Placa:
 
 PLACAS = (
     Placa("mega", "Mega 2560 (Elegoo)", "arduino:avr:mega:cpu=atmega2560", "arduino:avr", ("mega", "2560")),
-    Placa("101", "Arduino 101", "arduino:arc32:arduino_101", "arduino:arc32", ("arduino 101", "genuino 101")),
+    Placa("101", "Arduino 101", "Intel:arc32:arduino_101", "Intel:arc32", ("arduino 101", "genuino 101")),
 )
 PLACA_POR_DEFECTO = "mega"
 

@@ -652,3 +652,13 @@ def test_ficha_cerrar_reabrir_y_acciones(gui):
     pb._clic((f"sel_{DHT.id}",))
     pb._clic(("ficha", "ficha_accion"))                                  # sensor: «Ver el clima»
     assert gui.vista_actual == "clima"
+
+
+def test_tras_subir_el_sketch_un_fallo_de_conexion_se_reintenta(gui):
+    gui.v_puerto.set("")                                   # conectar() solo avisa: no abre nada
+    gui._reintentos_conexion = 2
+    gui._evento_ui(("fallo", "no abre"))
+    assert gui._reintentos_conexion == 1 and gui.v_estado.get() != "No se pudo conectar"
+    gui._reintentos_conexion = 0
+    gui._evento_ui(("fallo", "no abre"))
+    assert gui.v_estado.get() == "No se pudo conectar"

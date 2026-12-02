@@ -10,7 +10,7 @@ from duinovisor.ui import tema as T
 from duinovisor.ui.widgets.base import rect_redondo
 from duinovisor.ui.widgets.geometria import bandas, curva_suave
 
-ESCENA = (800, 340)                    # ancho y alto del montaje en unidades virtuales
+ESCENA = (1180, 352)                    # ancho y alto del montaje en unidades virtuales
 
 # --- placa
 PLACA = (20, 34, 340, 330)
@@ -36,7 +36,9 @@ ORO, ORO_OSCURO = "#dcb65f", "#a5832f"
 BB_ARRIBA, BB_ABAJO, BB_BORDE = "#f8f4eb", "#e8e1d0", "#cfc6b1"
 HUECO, HUECO_LUZ = "#4d483f", "#fffdf6"
 TEXTO_BB = "#a29b8a"
-COLOR_CABLE = {"5V": "#d6332f", "GND": "#25292d", "DHT": "#1c7ed6"}
+COLOR_CABLE = {"5V": "#d6332f", "GND": "#25292d", "DHT": "#1c7ed6", "3V3": "#f08c00", "SDA": "#7048e8",
+               "SCL": "#15aabf", "DIN": "#e64980", "CS": "#74b816", "CLK": "#be4bdb", "BUZ": "#8d5524"}
+PINES_I2C = (("SCL", 74), ("SDA", 88), ("AREF", 102))   # a la izquierda de la cabecera digital
 
 
 def col_x(c: int) -> float:
@@ -161,6 +163,14 @@ def placa_arduino(p: Pincel, usados: set[str]):
         c.create_rectangle(x - 3, 99.5, x + 3, 104.5,
                            fill=color if encendido else T.mezclar(PCB_ARRIBA, color, 0.35), outline="")
         c.create_text(x, 113, text=texto, fill=SERIGRAFIA_TENUE, font=p.f(6, True))
+    # SCL, SDA y AREF: la tira corta junto a la cabecera digital
+    rect_redondo(p.c, 66, 48 - 7.5, 108, 48 + 7.5, 2, fill="#1d2023", outline="#0e1012")
+    for nombre, x in PINES_I2C:
+        usado = nombre in usados
+        c.create_rectangle(x - 3.6, 44.4, x + 3.6, 51.6, fill=ORO if usado else ORO_OSCURO, outline=ORO_OSCURO)
+        c.create_rectangle(x - 1.7, 46.3, x + 1.7, 49.7, fill="#141618", outline="")
+        c.create_text(x, 60, text=nombre, angle=90, anchor="e", fill="#ffffff" if usado else SERIGRAFIA_TENUE,
+                      font=p.f(6.5, usado))
     # cabeceras de pines
     for nombres, (hx, hy, paso), arriba in ((PINES_DIGITALES, HEADER_D, True), (PINES_POTENCIA, HEADER_P, False),
                                             (PINES_ANALOGICOS, HEADER_A, False)):
@@ -363,3 +373,99 @@ def dht_marcas(p: Pincel, clave: str, xv, xg):
                  tags=(f"halo_{clave}",))
     rect_redondo(p.c, xv - 23, 79, xg + 23, 166, 8, fill="", outline=T.ACENTO, width=p.a(2.4), state="hidden",
                  tags=(f"anillo_{clave}",))
+
+
+# ---------------------------------------------------------------- módulos a la derecha: LCD, matriz y bocina
+X_MOD = 880                              # borde izquierdo de los módulos (sus pines miran a la protoboard)
+LCD_Y, LCD_PINES = 22, {"GND": 40, "VCC": 54, "SDA": 68, "SCL": 82}
+MAT_Y, MAT_PINES = 140, {"VCC": 160, "GND": 174, "DIN": 188, "CS": 202, "CLK": 216}
+BUZ_C, BUZ_PATAS = (1075, 196), ((1063, 244), (1087, 244))      # centro y patas (+ y −)
+
+
+def _pines_modulo(p: Pincel, x, pines: dict, colores: dict):
+    c = p.c
+    for nombre, y in pines.items():
+        c.create_rectangle(x - 3.6, y - 3.6, x + 3.6, y + 3.6, fill=ORO, outline=ORO_OSCURO)
+        c.create_rectangle(x - 1.7, y - 1.7, x + 1.7, y + 1.7, fill="#141618", outline="")
+        c.create_text(x + 8, y, text=nombre, anchor="w", fill=colores.get(nombre, SERIGRAFIA), font=p.f(6.5, True))
+
+
+def modulo_lcd(p: Pincel):
+    """Pantalla LCD 1602 con su adaptador I2C (GND, VCC, SDA, SCL)."""
+    c = p.c
+    x0, y0, x1, y1 = X_MOD, LCD_Y, X_MOD + 270, LCD_Y + 98
+    sombra(p, x0, y0, x1, y1, 5, desp=(2, 4))
+    degradado_redondo(p, x0, y0, x1, y1, 5, "#2a8f4a", "#1b6b35", 12, "#14502a", 1.3)
+    _pines_modulo(p, x0 + 6, LCD_PINES, {})
+    c.create_text(x0 + 6, y0 + 88, text="LCD 1602 + I2C (dirección 0x27)", anchor="w", fill=SERIGRAFIA_TENUE,
+                  font=p.f(6.5, True))
+    v0, w0, v1, w1 = x0 + 62, y0 + 12, x1 - 12, y1 - 22                    # marco metálico y cristal azul
+    c.create_rectangle(v0 - 3, w0 - 3, v1 + 3, w1 + 3, fill="#8a9199", outline="#5d656d")
+    c.create_rectangle(v0, w0, v1, w1, fill="#2b6fd6", outline="#1b4a9c")
+    ancho = (v1 - v0 - 10) / 16
+    for fila in range(2):
+        for k in range(16):
+            x = v0 + 5 + k * ancho
+            y = w0 + 6 + fila * ((w1 - w0 - 12) / 2)
+            c.create_rectangle(x + 0.8, y, x + ancho - 1.2, y + (w1 - w0 - 12) / 2 - 3, fill="#2f7ae5", outline="")
+
+
+def modulo_matriz(p: Pincel):
+    """Matriz de LEDs 8x8 con el MAX7219 (VCC, GND, DIN, CS, CLK)."""
+    c = p.c
+    x0, y0, x1, y1 = X_MOD, MAT_Y, X_MOD + 128, MAT_Y + 122
+    sombra(p, x0, y0, x1, y1, 5, desp=(2, 4))
+    degradado_redondo(p, x0, y0, x1, y1, 5, "#1e1e24", "#111115", 12, "#050507", 1.3)
+    _pines_modulo(p, x0 + 6, MAT_PINES, {})
+    c.create_text(x0 + 6, y1 - 12, text="MAX7219 8x8", anchor="w", fill="#9aa2aa", font=p.f(6.5, True))
+    cx0, cy0, lado = x0 + 52, y0 + 12, 8.3
+    c.create_rectangle(cx0 - 3, cy0 - 3, cx0 + 8 * lado + 3, cy0 + 8 * lado + 3, fill="#2b2b33", outline="#4a4a55")
+    for i in range(8):
+        for j in range(8):
+            x, y = cx0 + j * lado + lado / 2, cy0 + i * lado + lado / 2
+            c.create_oval(x - 2.8, y - 2.8, x + 2.8, y + 2.8, fill="#5a1c1c", outline="#3a1010")
+
+
+def modulo_bocina(p: Pincel):
+    """Bocina activa (zumbador): cilindro negro con su agujero y sus dos patas (+ y −)."""
+    c = p.c
+    cx, cy = BUZ_C
+    for (x, y), mas in zip(BUZ_PATAS, (True, False)):
+        c.create_line(x, cy + 18, x, y, fill="#a7adb3", width=p.a(1.8))
+    c.create_oval(cx - 27 + 2, cy - 27 + 4, cx + 27 + 2, cy + 27 + 4, fill=T.mezclar(p.mesa, "#000000", 0.25),
+                  outline="")
+    c.create_oval(cx - 27, cy - 27, cx + 27, cy + 27, fill="#1c1d20", outline="#0a0a0b", width=p.a(1.4))
+    c.create_oval(cx - 22, cy - 22, cx + 22, cy + 22, fill="#26282c", outline="#3a3d42", width=p.a(1))
+    c.create_oval(cx - 4.5, cy - 4.5, cx + 4.5, cy + 4.5, fill="#0a0a0b", outline="#3a3d42")
+    c.create_text(cx - 14, cy - 15, text="+", fill="#dfe3e6", font=p.f(9, True))
+    c.create_text(cx, cy - 37, text="Bocina activa", fill=TEXTO_BB, font=p.f(7, True))
+
+
+def etiqueta_modulo(p: Pincel, x, y, texto, color):
+    pastilla(p, x, y, texto, color)
+
+
+def cables_modulos(p: Pincel, columnas_riel: dict):
+    """Cables de las pines de la placa y de los rieles hasta los módulos. `columnas_riel`: {nombre: x del riel}."""
+    ex = X_MOD - 8
+    arriba = lambda px, yt, xc, y: ((px, HEADER_D[1]), (px, yt), (xc, yt), (xc, y), (ex, y))
+    pd = lambda n: pin_x(n)
+    riel = lambda x, y_riel, lane, xc, y: ((x, y_riel), (x, lane), (xc, lane), (xc, y), (ex, y))
+    cable(p, arriba(74, 8, 836, LCD_PINES["SCL"]), COLOR_CABLE["SCL"])
+    cable(p, arriba(88, 13, 830, LCD_PINES["SDA"]), COLOR_CABLE["SDA"])
+    cable(p, arriba(pd("12"), 18, 824, MAT_PINES["CLK"]), COLOR_CABLE["CLK"])
+    cable(p, arriba(pd("11"), 23, 818, MAT_PINES["DIN"]), COLOR_CABLE["DIN"])
+    cable(p, arriba(pd("10"), 28, 812, MAT_PINES["CS"]), COLOR_CABLE["CS"])
+    cable(p, ((pd("8"), HEADER_D[1]), (pd("8"), 33), (806, 33), (806, 292), (BUZ_PATAS[0][0], 292),
+              BUZ_PATAS[0]), COLOR_CABLE["BUZ"])
+    cable(p, riel(columnas_riel["5V"], RIEL_POS, 300, 842, LCD_PINES["VCC"]), COLOR_CABLE["5V"])
+    cable(p, riel(columnas_riel["GND_LCD"], RIEL_NEG, 304, 848, LCD_PINES["GND"]), COLOR_CABLE["GND"])
+    cable(p, riel(columnas_riel["GND_MAT"], RIEL_NEG, 308, 854, MAT_PINES["GND"]), COLOR_CABLE["GND"])
+    cable(p, ((columnas_riel["GND_BUZ"], RIEL_NEG), (columnas_riel["GND_BUZ"], 311), (880, 311), (BUZ_PATAS[1][0], 311),
+              BUZ_PATAS[1]), COLOR_CABLE["GND"])
+    x3 = pin_x("3V3", PINES_POTENCIA, HEADER_P)
+    cable(p, ((x3, HEADER_P[1]), (x3, 342), (860, 342), (860, MAT_PINES["VCC"]), (ex, MAT_PINES["VCC"])),
+          COLOR_CABLE["3V3"])
+    etiqueta_modulo(p, X_MOD + 135, LCD_Y + 112 + 12, "SDA · SCL", COLOR_CABLE["SDA"])
+    etiqueta_modulo(p, X_MOD + 64, MAT_Y + 136, "pin 10 · 11 · 12", COLOR_CABLE["DIN"])
+    etiqueta_modulo(p, BUZ_C[0], BUZ_C[1] - 54, "pin 8", COLOR_CABLE["BUZ"])

@@ -165,10 +165,45 @@ Suena en tres casos:
 
 Órdenes (también desde la pestaña Terminal): `BUZZ ALARMA` (los tres pitidos), `BUZZ TONO 1000 200` (un pitido
 suelto de 200 ms; la frecuencia solo cuenta en la pasiva), `BUZZ OFF` (silencia los pitidos automáticos y la
-alarma), `BUZZ ON` y `BUZZ TIPO ACTIVA|PASIVA`. `BUZZ MUSICA ESTRELLITA|CUMPLE|NAVIDAD` toca una melodía (`BUZZ MUSICA PARAR` la corta); la pasiva toca las notas y la activa solo marca el ritmo. Durante la melodía las luces siguen las notas (un LED distinto por nota). En la pestaña Terminal, la tarjeta «Bocina» tiene una barra de volumen y botones para las melodías. `BUZZ VOL 1` a `BUZZ VOL 5` baja el volumen de la activa (5 = normal; la pasiva no cambia). Con el amarillo encendido o parpadeando la bocina pita cada 250 ms. `BUZZ TONO` suena siempre, para comprobar el cableado aunque esté
+alarma), `BUZZ ON` y `BUZZ TIPO ACTIVA|PASIVA`. `BUZZ MUSICA ESTRELLITA|CUMPLE|NAVIDAD` toca una melodía (`BUZZ MUSICA PARAR` la corta); la pasiva toca las notas y la activa solo marca el ritmo. Durante la melodía las luces siguen las notas (un LED distinto por nota). En la pestaña Terminal, la tarjeta «Bocina» tiene una barra de volumen y botones para las melodías. `BUZZ VOL 1` a `BUZZ VOL 5` baja el volumen de la activa (5 = normal; la pasiva no cambia). Pitidos: un pitido al cambiar de luz en la secuencia; el amarillo parpadeando da un tic suave (1000 Hz, 40 ms) por destello; el rojo pita cada 1 s; el amarillo fijo no pita; en TERMO, tic lento cada 2 s en la zona amarilla y pitido cada 1 s en la roja. `BUZZ TONO` suena siempre, para comprobar el cableado aunque esté
 en silencio. Con la pasiva, la frecuencia distingue los pitidos (cambio agudo, rojo grave, alarma más aguda);
 con la activa solo cambia la duración. En la Mega, `tone()` usa el temporizador 2 y deja sin PWM los pines 9 y 10;
 los LEDs (3, 5, 6) no se ven afectados. En la Arduino 101 no se ha probado.
+
+### Pantalla LCD 16x2 (opcional)
+
+Una pantalla LCD 1602 con adaptador I2C (chip PCF8574) muestra arriba la temperatura y la humedad (`T:24.0C H:50%`)
+y abajo lo que hace el semáforo (`VIAL VERDE`, `PAUSA VERDE`, `TERMO AMARILLO`, `ROJO+VERDE` o `APAGADOS`). No necesita
+librería: el sketch la maneja con `Wire`. Si no hay pantalla, todo lo demás funciona igual.
+
+| Pin del adaptador | Va a |
+|---|---|
+| GND | GND |
+| VCC | 5V |
+| SDA | Arduino 101: el pin SDA junto a AREF · Mega 2560: pin 20 |
+| SCL | Arduino 101: el pin SCL junto a AREF · Mega 2560: pin 21 |
+
+Si la luz azul enciende pero no se ve nada, o solo cuadros, gira el tornillo azul del adaptador (contraste). La orden
+`LCD` en la Terminal comprueba si el sketch encontró la pantalla (`OK LCD 27` o `OK LCD 3F`) y la reinicia. Si el adaptador conecta los pines en otro orden (la luz enciende pero la pantalla no
+responde), `LCD MAPA 2` prueba el orden alternativo y `LCD MAPA 1` vuelve al habitual.
+
+### Matriz de LEDs 8x8 (opcional)
+
+Un módulo de matriz con chip MAX7219 (como el de Elegoo) dibuja una figura según el LED encendido (verde: flecha hacia
+arriba, amarillo: exclamación, rojo: equis; si hay varios manda el rojo, luego el amarillo) y, mientras suena una melodía,
+barras que suben y bajan. No necesita librería. Si no hay módulo, todo lo demás funciona igual.
+
+| Pin del módulo (lado DIN) | Va a |
+|---|---|
+| VCC | 5V |
+| GND | GND |
+| DIN | pin 11 |
+| CS | pin 10 |
+| CLK | pin 12 |
+
+Órdenes: `MAT ON`, `MAT OFF`, `MAT BRILLO 0-15` y `MAT GIRO 0-3` (cuartos de vuelta, por si el módulo quedó girado).
+La Arduino 101 saca señales de 3,3 V y el MAX7219 pide cerca de 3,5 V con 5 V de alimentación: en algunos módulos
+funciona y en otros no responde.
 
 ### Añadir un LED
 
