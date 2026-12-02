@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from duinovisor.dominio.leds import BRILLO_MAX, MAX_MS, MIN_BLINK_MS, MIN_FADE_MS, MODOS
-from duinovisor.dominio.placa import LEDS, PIN_BUZZER, PIN_DHT
+from duinovisor.dominio.placa import LEDS, PIN_BUZZER, PIN_DHT, PIN_MATRIZ_CLK, PIN_MATRIZ_CS, PIN_MATRIZ_DIN
 from duinovisor.dominio.protocolo import MAX_DHT_MS, MIN_DHT_MS, PONG
 from duinovisor.dominio.secuencias import NOMBRES_SEQ, SECUENCIAS, VEL_MAX, VEL_MIN
 from duinovisor.dominio.termometro import HISTERESIS_TERMO, LUZ_DE_ZONA
@@ -42,6 +42,17 @@ def test_pin_del_dht():
 
 def test_pin_de_la_bocina():
     assert int(re.search(r"#define\s+PIN_BUZZER\s+(\d+)", SKETCH).group(1)) == PIN_BUZZER
+
+
+def test_pines_de_la_matriz():
+    for nombre, valor in (("DIN", PIN_MATRIZ_DIN), ("CLK", PIN_MATRIZ_CLK), ("CS", PIN_MATRIZ_CS)):
+        assert int(re.search(rf"#define\s+PIN_MAT_{nombre}\s+(\d+)", SKETCH).group(1)) == valor
+
+
+def test_la_matriz_no_comparte_pines_con_nada():
+    usados = [led.pin for led in LEDS] + [PIN_DHT, PIN_BUZZER]
+    pines = [PIN_MATRIZ_DIN, PIN_MATRIZ_CLK, PIN_MATRIZ_CS]
+    assert len(set(pines)) == 3 and not set(pines) & set(usados)
 
 
 def test_la_bocina_no_comparte_pin_con_los_leds_ni_con_el_dht():

@@ -173,3 +173,16 @@ def test_simulador_buzz_vol():
     s = ArduinoSimulado()
     assert s.procesar("BUZZ VOL 3") == ["OK BUZZ"]
     assert s.procesar("BUZZ VOL 9") == ["ERR volumen 1-5"]
+
+
+def test_simulador_matriz_y_lcd_contestan_como_la_placa():
+    s = sim()
+    assert s.procesar("MAT ON") == ["OK MAT"] and s.procesar("mat off") == ["OK MAT"] and not s.mat_activa
+    assert s.procesar("MAT BRILLO 9") == ["OK MAT"] and s.mat_brillo == 9
+    assert s.procesar("MAT BRILLO 99") == ["ERR brillo 0-15"]
+    assert s.procesar("MAT GIRO 2") == ["OK MAT"] and s.mat_giro == 2
+    assert s.procesar("MAT GIRO 7") == ["ERR giro 0-3"]
+    assert s.procesar("MAT") == ["ERR uso MAT ON | OFF | BRILLO 0-15 | GIRO 0-3"]
+    assert s.procesar("LCD") == ["OK LCD 27"]
+    assert s.procesar("LCD MAPA 2") == ["OK LCD MAPA 2"] and s.lcd_mapa == 2
+    assert s.procesar("LCD MAPA 5") == ["ERR mapa 1-2"]

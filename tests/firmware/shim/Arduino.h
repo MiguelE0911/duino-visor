@@ -19,6 +19,7 @@ extern uint32_t shim_millis;
 extern void shim_pwm_log(uint8_t pin, int val);
 inline uint32_t millis() { return shim_millis; }
 inline void pinMode(uint8_t, uint8_t) {}
+inline void delay(unsigned long) { fprintf(stderr, "delay() no se usa en el sketch\n"); abort(); }   // NUNCA delay()
 inline void analogWrite(uint8_t pin, int val) { shim_pwm_log(pin, val); }
 extern void shim_dw_log(uint8_t pin, int val);
 inline void digitalWrite(uint8_t pin, int val) { shim_dw_log(pin, val); }

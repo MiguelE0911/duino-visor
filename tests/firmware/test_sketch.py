@@ -1,4 +1,5 @@
 """Compila control_leds.ino contra un Arduino simulado en C++ y prueba su comportamiento."""
+import os
 import re
 import shutil
 import subprocess
@@ -25,8 +26,11 @@ def binario(tmp_path_factory):
     return salida
 
 
-def correr(binario, *lineas):
-    r = subprocess.run([str(binario)], input="\n".join(lineas) + "\n", capture_output=True, text=True, timeout=30)
+def correr(binario, *lineas, lcd=None):
+    """Corre el sketch simulado. `lcd`: None = pantalla en 0x27, "3F" = en 0x3F, "none" = sin pantalla."""
+    env = {**os.environ, **({"LCD": lcd} if lcd else {})}
+    r = subprocess.run([str(binario)], input="\n".join(lineas) + "\n", capture_output=True, text=True,
+                       timeout=30, env=env)
     return r.stdout.splitlines()
 
 
@@ -316,11 +320,11 @@ def test_buzz_errores(binario):
     assert tonos(s) == []
 
 
-def test_el_rojo_pita_cada_600_ms_y_se_calla_al_apagarlo(binario):
-    s = pasiva(binario, "> LED R ON 255", "t 1300")
-    assert [(t, hz) for t, hz, _ in tonos(s)] == [(0, 800), (600, 800), (1200, 800)]
-    s = pasiva(binario, "> LED R ON 255", "t 700", "> LED R OFF", "t 2000")
-    assert [t for t, _, _ in tonos(s)] == [0, 600]
+def test_el_rojo_pita_cada_segundo_y_se_calla_al_apagarlo(binario):
+    s = pasiva(binario, "> LED R ON 255", "t 2300")
+    assert [(t, hz) for t, hz, _ in tonos(s)] == [(0, 800), (1000, 800), (2000, 800)]
+    s = pasiva(binario, "> LED R ON 255", "t 1100", "> LED R OFF", "t 3000")
+    assert [t for t, _, _ in tonos(s)] == [0, 1000]
 
 
 def test_el_verde_no_pita(binario):
@@ -336,9 +340,8 @@ def test_secuencia_vial_pita_al_cambiar_de_color_y_con_el_rojo(binario):
     cambios = [t for t, hz, _ in tonos(s) if hz == 1500]
     rojo = [t for t, hz, _ in tonos(s) if hz == 800]
     assert cambios == [0, 5000, 6500, 11500]                   # verde, amarillo, rojo y otra vez verde
-    assert rojo == [6560 + 600 * k for k in range(9)]            # solo mientras está en rojo
-    amarillo = [t for t, hz, _ in tonos(s) if hz == 1200]
-    assert amarillo and all(5000 <= t < 6500 for t in amarillo)  # solo mientras está en amarillo
+    assert rojo == [6560 + 1000 * k for k in range(5)]           # el rojo pita cada segundo, solo mientras está en rojo
+    assert [t for t, hz, _ in tonos(s) if hz == 1000] == []      # el amarillo fijo no hace tics: solo el aviso de cambio
 
 
 def test_secuencia_rapida_no_pita_en_cada_paso(binario):
@@ -349,13 +352,13 @@ def test_secuencia_rapida_no_pita_en_cada_paso(binario):
 def test_termometro_pita_al_cambiar_de_zona(binario):
     s = pasiva(binario, "> TERMO 22 28", "dht 25 50", "t 2300")
     assert [x for x in tonos(s) if x[1] == 1500] == [(2000, 1500, 60)]     # templado = amarillo: un aviso de cambio
-    assert all(hz in (1500, 1200) for _, hz, _ in tonos(s))                # y los pitidos del amarillo, sin rojo
+    assert all(hz in (1500, 1000) for _, hz, _ in tonos(s))                # y los tics lentos del amarillo, sin rojo
     s = pasiva(binario, "> TERMO 22 28", "dht 30 50", "t 3300")
     assert tonos(s)[0] == (2000, 1500, 60) and all(hz == 800 for _, hz, _ in tonos(s)[1:]) and len(tonos(s)) > 2
 
 
 def test_la_bocina_sigue_funcionando_al_desbordar_millis(binario):
-    s = correr(binario, "> BUZZ TIPO PASIVA", "start 4294966700", "> LED R ON 255", "t 1500")
+    s = correr(binario, "> BUZZ TIPO PASIVA", "start 4294966700", "> LED R ON 255", "t 2500")
     assert len(tonos(s)) >= 2
 
 
@@ -381,14 +384,14 @@ def test_bocina_activa_alarma_son_tres_pulsos(binario):
     assert pulsos(s) == [(0, 1), (150, 0), (250, 1), (400, 0), (500, 1), (650, 0)]
 
 
-def test_bocina_activa_rojo_pulsa_cada_600_ms(binario):
-    s = correr(binario, "> LED R ON 255", "t 1300")
-    assert pulsos(s) == [(0, 1), (120, 0), (600, 1), (720, 0), (1200, 1)]
+def test_bocina_activa_rojo_pulsa_cada_segundo(binario):
+    s = correr(binario, "> LED R ON 255", "t 2100")
+    assert pulsos(s) == [(0, 1), (120, 0), (1000, 1), (1120, 0), (2000, 1)]
 
 
 def test_bocina_activa_cambio_de_color_es_un_pulso_corto(binario):
     s = correr(binario, "> SEQ VIAL", "t 5200")
-    assert pulsos(s)[:4] == [(0, 1), (60, 0), (5000, 1), (5060, 0)]       # luego sigue pitando el amarillo
+    assert pulsos(s) == [(0, 1), (60, 0), (5000, 1), (5060, 0)]            # un pulso por cambio de color
 
 
 def test_bocina_activa_buzz_off_la_apaga_al_instante(binario):
@@ -409,27 +412,38 @@ def test_bocina_tipo_invalido(binario):
 
 
 # ---- amarillo y música ----
-def test_el_amarillo_pita_cada_250_ms_y_se_calla_al_apagarlo(binario):
-    s = pasiva(binario, "> LED Y ON 255", "t 1000", "> LED Y OFF", "t 1000")
-    ms = [t for t, _, _ in tonos(s)]
-    assert ms[:4] == [0, 250, 500, 750] and all(t < 1100 for t in ms)
+def test_el_amarillo_fijo_no_pita_solo(binario):
+    assert tonos(pasiva(binario, "> LED Y ON 255", "t 3000")) == []
 
 
-def test_el_amarillo_parpadeando_pita_con_cada_destello(binario):
-    s = pasiva(binario, "> LED Y BLINK 255 250 250", "t 1000")
-    assert len(tonos(s)) >= 3
+def test_el_amarillo_parpadeando_da_un_tic_suave_por_destello(binario):
+    s = pasiva(binario, "> LED Y BLINK 255 250 250", "t 1600")
+    assert tonos(s) == [(0, 1000, 40), (500, 1000, 40), (1000, 1000, 40), (1500, 1000, 40)]
+    assert tonos(pasiva(binario, "> LED Y BLINK 255 250 250", "t 600", "> LED Y OFF", "t 2000")) == [
+        (0, 1000, 40), (500, 1000, 40)]
 
 
-def test_secuencia_alerta_pita_con_el_amarillo(binario):
-    s = pasiva(binario, "> SEQ ALERTA", "t 3000")
-    assert len(tonos(s)) >= 4
+def test_secuencia_alerta_da_un_tic_suave_por_destello_y_nada_al_apagar(binario):
+    s = pasiva(binario, "> SEQ ALERTA", "t 3100")
+    assert tonos(s) == [(t, 1000, 40) for t in (0, 1000, 2000, 3000)]       # solo cuando el amarillo se enciende
 
 
-def test_bocina_activa_amarillo_da_pulsos(binario):
-    s = correr(binario, "> LED Y ON 255", "t 1000")
-    assert tonos(s) == [] and len(pulsos(s)) >= 6
+def test_termometro_en_amarillo_hace_un_tic_lento_cada_2_segundos(binario):
+    s = pasiva(binario, "> TERMO 22 28", "dht 25 50", "t 6500")
+    tics = [t for t, hz, _ in tonos(s) if hz == 1000]
+    assert tics == [2060, 4060, 6060]            # uno cada 2 s, desde que llega la lectura (a los 60 ms)
 
 
+def test_buzz_off_calla_los_tics_del_amarillo(binario):
+    assert tonos(pasiva(binario, "> BUZZ OFF", "> SEQ ALERTA", "t 3000")) == []
+
+
+def test_bocina_activa_amarillo_parpadeando_da_pulsos_cortos(binario):
+    s = correr(binario, "> LED Y BLINK 255 250 250", "t 1100")
+    assert tonos(s) == [] and pulsos(s) == [(0, 1), (40, 0), (500, 1), (540, 0), (1000, 1), (1040, 0)]
+
+
+# ---- música ----
 def test_musica_toca_las_notas_de_estrellita(binario):
     s = pasiva(binario, "> BUZZ MUSICA ESTRELLITA", "t 3000")
     assert "OK BUZZ" in respuestas(s)
@@ -612,3 +626,167 @@ def test_ble_pide_un_intervalo_corto_una_vez_por_conexion(binario):
     pedidos = [x for x in s if "PIDE_INTERVALO" in x]
     assert len(pedidos) == 2
     assert all(x.endswith("PIDE_INTERVALO 15 30") for x in pedidos)
+
+
+# ---- pantalla LCD 16x2 con adaptador I2C ----
+def pantalla(salida):
+    """(arriba, abajo) de la última orden `lcd`, sin los espacios de relleno."""
+    ln = [x for x in salida if x.startswith("LCD [")][-1]
+    arriba, abajo = re.match(r"LCD \[(.*)\] \[(.*)\]", ln).groups()
+    return arriba.rstrip(), abajo.rstrip()
+
+
+def test_lcd_muestra_temperatura_y_humedad(binario):
+    s = correr(binario, "t 2300", "lcd")
+    assert pantalla(s)[0] == "T:24.0C H:50%"
+
+
+def test_lcd_antes_de_la_primera_lectura_muestra_guiones(binario):
+    assert pantalla(correr(binario, "t 300", "lcd"))[0] == "T:--.-C H:--%"
+
+
+def test_lcd_error_del_sensor_vuelve_a_los_guiones(binario):
+    s = correr(binario, "t 2300", "dht nan", "t 2100", "lcd")
+    assert pantalla(s)[0] == "T:--.-C H:--%"
+
+
+def test_lcd_temperatura_con_decimales_y_redondeo(binario):
+    s = correr(binario, "dht 23.64 61.5", "t 2300", "lcd")
+    assert pantalla(s)[0] == "T:23.6C H:62%"
+
+
+def test_lcd_manual_dice_los_colores_encendidos(binario):
+    assert pantalla(correr(binario, "> LED G ON 128", "t 300", "lcd"))[1] == "VERDE"
+    assert pantalla(correr(binario, "> LED R ON 9", "> LED G ON 9", "t 300", "lcd"))[1] == "ROJO+VERDE"
+    assert pantalla(correr(binario, "t 300", "lcd"))[1] == "APAGADOS"
+
+
+def test_lcd_tres_colores_pasan_a_letras_si_no_caben(binario):
+    s = correr(binario, "> LED R ON 9", "> LED G ON 9", "> LED Y ON 9", "t 300", "lcd")
+    assert pantalla(s)[1] == "R+G+Y"
+
+
+def test_lcd_sigue_a_un_led_que_cambia(binario):
+    s = correr(binario, "> LED R ON 255", "t 300", "> LED R OFF", "t 300", "lcd")
+    assert pantalla(s)[1] == "APAGADOS"
+
+
+def test_lcd_secuencia_con_su_color_y_en_pausa(binario):
+    assert pantalla(correr(binario, "> SEQ VIAL", "t 300", "lcd"))[1] == "VIAL VERDE"
+    s = correr(binario, "> SEQ VIAL", "t 300", "> SEQ PAUSA", "t 300", "lcd")
+    assert pantalla(s)[1] == "PAUSA VERDE"
+    s = correr(binario, "> SEQ VIAL", "t 300", "> SEQ PAUSA", "t 300", "> SEQ SEGUIR", "t 300", "lcd")
+    assert pantalla(s)[1] == "VIAL VERDE"
+    s = correr(binario, "> SEQ VIAL", "t 5400", "lcd")          # pasó al amarillo (5 s de verde)
+    assert pantalla(s)[1] == "VIAL AMARILLO"
+
+
+def test_lcd_termometro_dice_la_zona(binario):
+    s = correr(binario, "> TERMO 22 28", "t 300", "lcd")
+    assert pantalla(s)[1] == "TERMO ESPERA"
+    s = correr(binario, "> TERMO 22 28", "dht 25 50", "t 2300", "lcd")
+    assert pantalla(s)[1] == "TERMO AMARILLO"
+    s = correr(binario, "> TERMO 22 28", "dht 20 50", "t 2300", "lcd")
+    assert pantalla(s)[1] == "TERMO VERDE"
+
+
+def test_lcd_en_la_otra_direccion(binario):
+    s = correr(binario, "> LCD", "t 2300", "lcd", lcd="3F")
+    assert [r for r in respuestas(s) if not r.startswith("DATA")] == ["OK LCD 3F"]
+    assert pantalla(s)[0] == "T:24.0C H:50%"
+
+
+def test_lcd_el_comando_reinicia_y_vuelve_a_dibujar(binario):
+    s = correr(binario, "> LED G ON 100", "t 2300", "> LCD", "t 300", "lcd")
+    assert pantalla(s) == ("T:24.0C H:50%", "VERDE")        # se borró, se arrancó de nuevo y se redibujó todo
+
+
+def test_lcd_ausente_no_molesta(binario):
+    s = correr(binario, "> LCD", "> LED G ON 100", "t 2300", "pwm", lcd="none")
+    assert [r for r in respuestas(s) if not r.startswith("DATA")] == ["ERR sin pantalla", "OK LED G"]
+    assert ultimo_pwm(s) == {3: 0, 5: 100, 6: 0}
+
+
+def test_lcd_responde_ok_en_la_direccion_normal(binario):
+    assert respuestas(correr(binario, "> LCD")) == ["OK LCD 27"]
+
+
+def test_lcd_mapa_cambia_el_orden_de_pines_y_vuelve_a_dibujar(binario):
+    s = correr(binario, "> LED G ON 100", "t 2300", "> LCD MAPA 1", "t 300", "lcd")
+    assert "OK LCD MAPA 1" in respuestas(s) and pantalla(s)[1] == "VERDE"
+    s = correr(binario, "> LCD MAPA 2", "t 300", "lcd")
+    assert "OK LCD MAPA 2" in respuestas(s)
+
+
+def test_lcd_mapa_errores(binario):
+    assert "ERR mapa 1-2" in respuestas(correr(binario, "> LCD MAPA 9"))
+    assert "ERR sin pantalla" in respuestas(correr(binario, "> LCD MAPA 1", lcd="none"))
+
+
+# ---- matriz de LEDs 8x8 (MAX7219) ----
+FLECHA = [0x18, 0x3C, 0x7E, 0xFF, 0x18, 0x18, 0x18, 0x18]
+EXCLAMACION = [0x18, 0x18, 0x18, 0x18, 0x18, 0x00, 0x18, 0x18]
+EQUIS = [0x81, 0x42, 0x24, 0x18, 0x18, 0x24, 0x42, 0x81]
+
+
+def matriz(salida):
+    """(filas, encendida, brillo) de la última orden `mat`."""
+    ln = [x for x in salida if x.startswith("MAT ")][-1]
+    m = re.match(r"MAT((?: [0-9a-f]{2}){8}) \| on=(\d+) brillo=(\d+)", ln)
+    return [int(h, 16) for h in m.group(1).split()], int(m.group(2)), int(m.group(3))
+
+
+def test_matriz_arranca_encendida_y_en_blanco(binario):
+    assert matriz(correr(binario, "mat")) == ([0] * 8, 1, 4)
+
+
+def test_matriz_dibuja_la_figura_del_led_encendido(binario):
+    assert matriz(correr(binario, "> LED G ON 100", "t 300", "mat"))[0] == FLECHA
+    assert matriz(correr(binario, "> LED Y ON 100", "t 300", "mat"))[0] == EXCLAMACION
+    assert matriz(correr(binario, "> LED R ON 100", "t 300", "mat"))[0] == EQUIS
+
+
+def test_matriz_el_rojo_manda_sobre_los_demas_y_se_borra_al_apagar(binario):
+    assert matriz(correr(binario, "> LED G ON 9", "> LED R ON 9", "t 300", "mat"))[0] == EQUIS
+    assert matriz(correr(binario, "> LED G ON 9", "t 300", "> LED G OFF", "t 300", "mat"))[0] == [0] * 8
+
+
+def test_matriz_sigue_el_semaforo(binario):
+    assert matriz(correr(binario, "> SEQ VIAL", "t 300", "mat"))[0] == FLECHA
+    assert matriz(correr(binario, "> SEQ VIAL", "t 5500", "mat"))[0] == EXCLAMACION
+    assert matriz(correr(binario, "> SEQ VIAL", "t 7000", "mat"))[0] == EQUIS
+
+
+def test_matriz_con_musica_dibuja_barras_que_cambian(binario):
+    a = matriz(correr(binario, "> BUZZ MUSICA ESTRELLITA", "t 300", "mat"))[0]
+    b = matriz(correr(binario, "> BUZZ MUSICA ESTRELLITA", "t 1500", "mat"))[0]
+    assert a != [0] * 8 and b != [0] * 8 and a != b
+    assert a[7] == 0xFF and b[7] == 0xFF               # la fila de abajo siempre está llena
+
+
+def test_matriz_vuelve_a_la_figura_al_acabar_la_musica(binario):
+    s = correr(binario, "> LED G ON 100", "> BUZZ MUSICA CUMPLE", "t 20000", "mat")
+    assert matriz(s)[0] == [0] * 8                     # la música apaga las luces al terminar
+
+
+def test_matriz_off_la_apaga_y_on_la_devuelve(binario):
+    s = correr(binario, "> LED G ON 100", "t 300", "> MAT OFF", "mat")
+    assert matriz(s)[1] == 0 and "OK MAT" in respuestas(s)
+    s = correr(binario, "> LED G ON 100", "t 300", "> MAT OFF", "t 300", "> MAT ON", "t 300", "mat")
+    assert matriz(s)[1:] == (1, 4) and matriz(s)[0] == FLECHA
+
+
+def test_matriz_brillo_y_giro(binario):
+    s = correr(binario, "> MAT BRILLO 9", "mat")
+    assert matriz(s)[2] == 9 and "OK MAT" in respuestas(s)
+    boca_abajo = matriz(correr(binario, "> MAT GIRO 2", "> LED G ON 100", "t 300", "mat"))[0]
+    assert boca_abajo == FLECHA[::-1]
+    lado = matriz(correr(binario, "> MAT GIRO 1", "> LED G ON 100", "t 300", "mat"))[0]
+    assert lado != FLECHA and lado != boca_abajo
+
+
+@pytest.mark.parametrize("orden,error", [
+    ("MAT BRILLO 16", "ERR brillo 0-15"), ("MAT GIRO 4", "ERR giro 0-3"), ("MAT", "ERR uso MAT ON | OFF | BRILLO 0-15 | GIRO 0-3"),
+])
+def test_matriz_errores(binario, orden, error):
+    assert error in respuestas(correr(binario, "> " + orden))

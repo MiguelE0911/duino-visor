@@ -7,7 +7,7 @@ from duinovisor.hardware import enlace, subida
 
 
 def test_comandos_en_orden_y_con_la_placa_elegida():
-    for id_, fqbn in (("mega", "arduino:avr:mega:cpu=atmega2560"), ("101", "arduino:arc32:arduino_101")):
+    for id_, fqbn in (("mega", "arduino:avr:mega:cpu=atmega2560"), ("101", "Intel:arc32:arduino_101")):
         pasos = subida.armar_comandos("cli", Path("firmware/control_leds"), "COM5", placa_por_id(id_))
         cmds = [c for _, c in pasos]
         assert [c[1] for c in cmds] == ["core", "lib", "compile", "upload"]

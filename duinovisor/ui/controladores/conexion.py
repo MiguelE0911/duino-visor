@@ -136,10 +136,16 @@ class ConexionMixin:
                 self.log("No se encontró el Arduino (ningún puerto respondió a PING). ¿Está cargado "
                          "control_leds.ino en la placa? Si lo está, elige el puerto a mano y pulsa Conectar.", "err")
         elif tipo == "conectado":
+            self._reintentos_conexion = 0
             self._al_conectar(dato)
             # Una placa con USB nativo (Arduino 101) no se reinicia al abrir el puerto y puede seguir con
             # LEDs, semáforo o secuencia de antes. TERMO OFF lo apaga todo y la deja igual que el espejo.
             self._enviar_pasos([Paso("TERMO OFF", "termo", valor=None)])
+        elif tipo == "fallo" and getattr(self, "_reintentos_conexion", 0) > 0:
+            self._reintentos_conexion -= 1                 # tras subir el sketch la placa tarda en reaparecer
+            self.log("La placa todavía no está lista, reintentando…", "info")
+            self.actualizar_puertos(silencioso=True)
+            self.after(2500, self.conectar)
         elif tipo == "fallo":
             self._poner_estado("No se pudo conectar", "error")
             self.log(dato, "err")
