@@ -53,7 +53,7 @@ def test_los_modulos_lcd_matriz_y_bocina_caben_en_la_escena():
     D.modulo_lcd(p)
     D.modulo_matriz(p)
     D.modulo_bocina(p)
-    D.cables_modulos(p, {"5V": D.col_x(28), "GND_LCD": D.col_x(27), "GND_MAT": D.col_x(26), "GND_BUZ": D.col_x(25)})
+    D.cables_modulos(p, {"5V": D.col_x(28), "GND_LCD": D.col_x(27), "GND_MAT": D.col_x(26), "GND_BUZ": D.col_x(25), "5V_MAT": D.col_x(22)})
     img = lienzo.imagen()
     assert img.getpixel((int((D.X_MOD + 200) * z), int((D.LCD_Y + 40) * z)))[3] == 255        # el cristal del LCD
     assert img.getpixel((int(D.BUZ_C[0] * z), int((D.BUZ_C[1] - 15) * z)))[3] == 255          # el cuerpo de la bocina

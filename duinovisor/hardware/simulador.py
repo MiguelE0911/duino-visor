@@ -38,6 +38,8 @@ class ArduinoSimulado:
         self.bocina_activa = True       # BUZZ TIPO ACTIVA / PASIVA
         self.volumen = 5                # BUZZ VOL 1-5
         self.melodia = None             # BUZZ MUSICA nombre (None = parada)
+        self.mat_activa, self.mat_brillo, self.mat_giro = True, 4, 0     # MAT ON/OFF, BRILLO 0-15, GIRO 0-3
+        self.lcd_mapa = 1                                                # LCD MAPA 1-2 (el demo simula la pantalla)
         self.alarmas_sonadas = 0        # cuántas veces la app pidió BUZZ ALARMA con el sonido encendido
         self._stop = threading.Event()
         self._hilo = None
@@ -140,6 +142,10 @@ class ArduinoSimulado:
             return self._orden_seq(tok, ahora)
         if tok[0] == "BUZZ":
             return self._buzz(tok)
+        if tok[0] == "MAT":
+            return self._mat(tok)
+        if tok[0] == "LCD":
+            return self._lcd(tok)
         if tok[0] == "STATUS":
             self._sincronizar_seq(ahora)
             filas = [f"STATE {c} {led['modo']} {led['brillo']} {led['on']} {led['off']} {led['periodo']}"
@@ -149,6 +155,36 @@ class ArduinoSimulado:
             else:
                 filas.append("STATE SEQ OFF")
             return filas + ["OK STATUS"]
+        return ["ERR comando"]
+
+    def _mat(self, tok):
+        """La matriz 8x8 del simulador no se ve: solo contesta como la placa y recuerda el ajuste."""
+        if len(tok) == 2 and tok[1] in ("ON", "OFF"):
+            self.mat_activa = tok[1] == "ON"
+        elif len(tok) == 3 and tok[1] == "BRILLO":
+            v = self._num(tok[2])
+            if v is None or not 0 <= v <= 15:
+                return ["ERR brillo 0-15"]
+            self.mat_brillo = v
+        elif len(tok) == 3 and tok[1] == "GIRO":
+            v = self._num(tok[2])
+            if v is None or not 0 <= v <= 3:
+                return ["ERR giro 0-3"]
+            self.mat_giro = v
+        else:
+            return ["ERR uso MAT ON | OFF | BRILLO 0-15 | GIRO 0-3"]
+        return ["OK MAT"]
+
+    def _lcd(self, tok):
+        """Pantalla LCD simulada en la dirección 0x27: contesta como la placa."""
+        if len(tok) == 1:
+            return ["OK LCD 27"]
+        if len(tok) == 3 and tok[1] == "MAPA":
+            v = self._num(tok[2])
+            if v is None or not 1 <= v <= 2:
+                return ["ERR mapa 1-2"]
+            self.lcd_mapa = v
+            return [f"OK LCD MAPA {v}"]
         return ["ERR comando"]
 
     def _buzz(self, tok):

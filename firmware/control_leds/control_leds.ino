@@ -5,6 +5,7 @@
  * Placa: Arduino 101 o Mega 2560 (en la 101 solo 3, 5, 6 y 9 tienen PWM; en un UNO también valen).
  * Pantalla LCD 16x2 con adaptador I2C (opcional, sin librería): temperatura, humedad y lo que hace el semáforo.
  * Bocina en el pin 8 (activa por defecto; también pasiva con tone): pitidos del semáforo y alarma.
+ * Matriz de LEDs 8x8 con MAX7219 (opcional, orden MAT): DIN 11, CS 10, CLK 12; figura según el LED encendido.
  * Protocolo de texto, una orden por línea, por dos canales a la vez:
  *   - puerto serie a 9600 baudios (programa de escritorio);
  *   - Bluetooth LE, solo en el 101 (aplicación del celular): servicio con los UUID del
@@ -107,10 +108,17 @@ uint32_t seqRestante = 0;           // ms que le faltaban al paso al pausar
 #define LCD_COLS     16
 #define LCD_FILAS    2
 #define LCD_PERIODO  200     // ms entre actualizaciones de la pantalla
+#define LCD_LISTA    255     // valor de lcdPaso cuando la pantalla ya terminó de arrancar
 
 // Orden de los pines del PCF8574 hacia la pantalla (varía según el fabricante del adaptador; LCD MAPA n lo cambia):
 //   1 = lo habitual: P0 RS, P1 RW, P2 E, P3 luz, D4-D7 en P4-P7
 //   2 = alternativo:  D4-D7 en P0-P3, P4 RS, P5 RW, P6 E, P7 luz
+uint8_t  lcdMapa = 1;
+uint8_t  lcdDir = 0;         // dirección I2C encontrada (0x27 o 0x3F); 0 = no hay pantalla
+uint32_t lcdUltimo = 0;
+char     lcdPantalla[LCD_FILAS][LCD_COLS + 1];   // lo que ya está escrito en la pantalla
+uint8_t  lcdPaso = LCD_LISTA;     // paso del arranque de la pantalla (LCD_LISTA = ya arrancó)
+uint32_t lcdPasoSiguiente = 0;
 // ---- matriz de LEDs 8x8 con MAX7219 (opcional) ----
 // Muestra una figura según el LED que esté encendido (verde: flecha, amarillo: exclamación, rojo: equis) y,
 // mientras suena una melodía, barras que suben y bajan. Sin módulo conectado no pasa nada.
@@ -123,11 +131,6 @@ uint8_t  matFila[8];         // lo que ya está escrito en el módulo
 const uint8_t FIG_VERDE[8]    = { 0x18, 0x3C, 0x7E, 0xFF, 0x18, 0x18, 0x18, 0x18 };   // flecha hacia arriba
 const uint8_t FIG_AMARILLO[8] = { 0x18, 0x18, 0x18, 0x18, 0x18, 0x00, 0x18, 0x18 };   // exclamación
 const uint8_t FIG_ROJO[8]     = { 0x81, 0x42, 0x24, 0x18, 0x18, 0x24, 0x42, 0x81 };   // equis
-
-uint8_t lcdMapa = 1;
-uint8_t  lcdDir = 0;         // dirección I2C encontrada (0x27 o 0x3F); 0 = no hay pantalla
-uint32_t lcdUltimo = 0;
-char     lcdPantalla[LCD_FILAS][LCD_COLS + 1];   // lo que ya está escrito en la pantalla
 bool     hayDatos = false;   // la última lectura del DHT fue buena
 float    ultimaT = 0, ultimaH = 0;
 
@@ -295,7 +298,6 @@ bool encendido(char id) {
   return l != NULL && l->modo != M_OFF && l->brillo > 0;
 }
 bool rojoEncendido()     { return encendido('R'); }
-bool amarilloEncendido() { return encendido('Y'); }
 
 // Una nota por llamada; el 85 % de cada nota suena y el resto queda en silencio para separarlas.
 void actualizarMusica(uint32_t ahora) {
@@ -370,16 +372,28 @@ void lcdByte(uint8_t v, uint8_t rs) {
   lcdNibble((uint8_t)(v << 4), rs);
 }
 
-void lcdIniciar() {
-  delay(50);                                   // el chip tarda en arrancar
-  lcdNibble(0x30, 0); delay(5);
-  lcdNibble(0x30, 0); delay(5);
-  lcdNibble(0x30, 0); delay(1);
-  lcdNibble(0x20, 0);                          // pasa a 4 bits
-  lcdByte(0x28, 0);                            // 2 líneas, 5x8
-  lcdByte(0x0C, 0);                            // pantalla encendida, sin cursor
-  lcdByte(0x01, 0); delay(3);                  // borrar
-  lcdByte(0x06, 0);                            // el cursor avanza a la derecha
+// Arranque del chip por pasos: cada llamada hace una escritura y anota cuándo toca la siguiente, sin esperar.
+// Así `LCD` y `LCD MAPA` no paran el Bluetooth, los parpadeos ni la bocina mientras la pantalla arranca.
+void lcdArrancar(uint32_t ahora) {
+  if ((int32_t)(ahora - lcdPasoSiguiente) < 0) return;
+  switch (lcdPaso) {
+    case 0: lcdNibble(0x30, 0); lcdPasoSiguiente = ahora + 5; break;
+    case 1: lcdNibble(0x30, 0); lcdPasoSiguiente = ahora + 5; break;
+    case 2: lcdNibble(0x30, 0); lcdPasoSiguiente = ahora + 1; break;
+    case 3:
+      lcdNibble(0x20, 0);                      // pasa a 4 bits
+      lcdByte(0x28, 0);                        // 2 líneas, 5x8
+      lcdByte(0x0C, 0);                        // pantalla encendida, sin cursor
+      lcdByte(0x01, 0);                        // borrar (tarda unos 2 ms)
+      lcdPasoSiguiente = ahora + 3;
+      break;
+    default:
+      lcdByte(0x06, 0);                        // el cursor avanza a la derecha
+      lcdPaso = LCD_LISTA;
+      lcdUltimo = ahora - LCD_PERIODO;         // se dibuja en la próxima vuelta
+      return;
+  }
+  lcdPaso++;
 }
 
 void lcdReiniciar();
@@ -397,12 +411,12 @@ void lcdBuscar() {
 // Arranca el chip de la pantalla y deja anotado que está en blanco (se redibuja en la próxima vuelta).
 void lcdReiniciar() {
   if (lcdDir == 0) return;
-  lcdIniciar();
+  lcdPaso = 0;                                 // el chip tarda ~50 ms en arrancar; lcdArrancar lo hace sin esperar
+  lcdPasoSiguiente = millis() + 50;
   for (uint8_t f = 0; f < LCD_FILAS; f++) {
     memset(lcdPantalla[f], ' ', LCD_COLS);
     lcdPantalla[f][LCD_COLS] = '\0';
   }
-  lcdUltimo = millis() - LCD_PERIODO;
 }
 
 const char *nombreColor(char id) {
@@ -468,7 +482,9 @@ void lcdComponer(char nuevo[LCD_FILAS][LCD_COLS + 1]) {
 
 // Solo reescribe las letras que cambiaron, para ocupar poco el bus.
 void actualizarPantalla(uint32_t ahora) {
-  if (lcdDir == 0 || ahora - lcdUltimo < LCD_PERIODO) return;
+  if (lcdDir == 0) return;
+  if (lcdPaso != LCD_LISTA) { lcdArrancar(ahora); return; }
+  if (ahora - lcdUltimo < LCD_PERIODO) return;
   lcdUltimo = ahora;
   char nuevo[LCD_FILAS][LCD_COLS + 1];
   lcdComponer(nuevo);

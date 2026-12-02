@@ -6,6 +6,7 @@ Los grosores y las letras se calculan con el zoom (`Pincel`) porque `Canvas.scal
 """
 from __future__ import annotations
 
+from duinovisor.dominio.placa import PIN_BUZZER, PIN_MATRIZ_CLK, PIN_MATRIZ_CS, PIN_MATRIZ_DIN
 from duinovisor.ui import tema as T
 from duinovisor.ui.widgets.base import rect_redondo
 from duinovisor.ui.widgets.geometria import bandas, curva_suave
@@ -36,7 +37,7 @@ ORO, ORO_OSCURO = "#dcb65f", "#a5832f"
 BB_ARRIBA, BB_ABAJO, BB_BORDE = "#f8f4eb", "#e8e1d0", "#cfc6b1"
 HUECO, HUECO_LUZ = "#4d483f", "#fffdf6"
 TEXTO_BB = "#a29b8a"
-COLOR_CABLE = {"5V": "#d6332f", "GND": "#25292d", "DHT": "#1c7ed6", "3V3": "#f08c00", "SDA": "#7048e8",
+COLOR_CABLE = {"5V": "#d6332f", "GND": "#25292d", "DHT": "#1c7ed6", "SDA": "#7048e8",
                "SCL": "#15aabf", "DIN": "#e64980", "CS": "#74b816", "CLK": "#be4bdb", "BUZ": "#8d5524"}
 PINES_I2C = (("SCL", 74), ("SDA", 88), ("AREF", 102))   # a la izquierda de la cabecera digital
 
@@ -446,26 +447,29 @@ def etiqueta_modulo(p: Pincel, x, y, texto, color):
 
 
 def cables_modulos(p: Pincel, columnas_riel: dict):
-    """Cables de las pines de la placa y de los rieles hasta los módulos. `columnas_riel`: {nombre: x del riel}."""
+    """Cables de los pines de la placa y de los rieles hasta los módulos. `columnas_riel`: {nombre: x del riel}."""
     ex = X_MOD - 8
-    arriba = lambda px, yt, xc, y: ((px, HEADER_D[1]), (px, yt), (xc, yt), (xc, y), (ex, y))
-    pd = lambda n: pin_x(n)
-    riel = lambda x, y_riel, lane, xc, y: ((x, y_riel), (x, lane), (xc, lane), (xc, y), (ex, y))
-    cable(p, arriba(74, 8, 836, LCD_PINES["SCL"]), COLOR_CABLE["SCL"])
-    cable(p, arriba(88, 13, 830, LCD_PINES["SDA"]), COLOR_CABLE["SDA"])
-    cable(p, arriba(pd("12"), 18, 824, MAT_PINES["CLK"]), COLOR_CABLE["CLK"])
-    cable(p, arriba(pd("11"), 23, 818, MAT_PINES["DIN"]), COLOR_CABLE["DIN"])
-    cable(p, arriba(pd("10"), 28, 812, MAT_PINES["CS"]), COLOR_CABLE["CS"])
-    cable(p, ((pd("8"), HEADER_D[1]), (pd("8"), 33), (806, 33), (806, 292), (BUZ_PATAS[0][0], 292),
-              BUZ_PATAS[0]), COLOR_CABLE["BUZ"])
+
+    def arriba(px, yt, xc, y):
+        return ((px, HEADER_D[1]), (px, yt), (xc, yt), (xc, y), (ex, y))
+
+    def riel(x, y_riel, lane, xc, y):
+        return ((x, y_riel), (x, lane), (xc, lane), (xc, y), (ex, y))
+
+    cable(p, arriba(dict(PINES_I2C)["SCL"], 8, 836, LCD_PINES["SCL"]), COLOR_CABLE["SCL"])
+    cable(p, arriba(dict(PINES_I2C)["SDA"], 13, 830, LCD_PINES["SDA"]), COLOR_CABLE["SDA"])
+    cable(p, arriba(pin_x(str(PIN_MATRIZ_CLK)), 18, 824, MAT_PINES["CLK"]), COLOR_CABLE["CLK"])
+    cable(p, arriba(pin_x(str(PIN_MATRIZ_DIN)), 23, 818, MAT_PINES["DIN"]), COLOR_CABLE["DIN"])
+    cable(p, arriba(pin_x(str(PIN_MATRIZ_CS)), 28, 812, MAT_PINES["CS"]), COLOR_CABLE["CS"])
+    cable(p, ((pin_x(str(PIN_BUZZER)), HEADER_D[1]), (pin_x(str(PIN_BUZZER)), 33), (806, 33), (806, 292),
+              (BUZ_PATAS[0][0], 292), BUZ_PATAS[0]), COLOR_CABLE["BUZ"])
     cable(p, riel(columnas_riel["5V"], RIEL_POS, 300, 842, LCD_PINES["VCC"]), COLOR_CABLE["5V"])
     cable(p, riel(columnas_riel["GND_LCD"], RIEL_NEG, 304, 848, LCD_PINES["GND"]), COLOR_CABLE["GND"])
     cable(p, riel(columnas_riel["GND_MAT"], RIEL_NEG, 308, 854, MAT_PINES["GND"]), COLOR_CABLE["GND"])
-    cable(p, ((columnas_riel["GND_BUZ"], RIEL_NEG), (columnas_riel["GND_BUZ"], 311), (880, 311), (BUZ_PATAS[1][0], 311),
-              BUZ_PATAS[1]), COLOR_CABLE["GND"])
-    x3 = pin_x("3V3", PINES_POTENCIA, HEADER_P)
-    cable(p, ((x3, HEADER_P[1]), (x3, 342), (860, 342), (860, MAT_PINES["VCC"]), (ex, MAT_PINES["VCC"])),
-          COLOR_CABLE["3V3"])
-    etiqueta_modulo(p, X_MOD + 135, LCD_Y + 112 + 12, "SDA · SCL", COLOR_CABLE["SDA"])
+    cable(p, ((columnas_riel["GND_BUZ"], RIEL_NEG), (columnas_riel["GND_BUZ"], 311), (880, 311),
+              (BUZ_PATAS[1][0], 311), BUZ_PATAS[1]), COLOR_CABLE["GND"])
+    # el MAX7219 pide entre 4 y 5,5 V: VCC al riel de 5 V, como la pantalla
+    cable(p, riel(columnas_riel["5V_MAT"], RIEL_POS, 316, 860, MAT_PINES["VCC"]), COLOR_CABLE["5V"])
+    etiqueta_modulo(p, X_MOD + 135, LCD_Y + 108, "SDA · SCL", COLOR_CABLE["SDA"])
     etiqueta_modulo(p, X_MOD + 64, MAT_Y + 136, "pin 10 · 11 · 12", COLOR_CABLE["DIN"])
     etiqueta_modulo(p, BUZ_C[0], BUZ_C[1] - 54, "pin 8", COLOR_CABLE["BUZ"])

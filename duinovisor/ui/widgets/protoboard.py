@@ -23,7 +23,15 @@ import tkinter as tk
 
 from duinovisor.dominio.leds import COLORES
 from duinovisor.dominio.placa import (
-    DHT, LEDS, PIN_BUZZER, PIN_DHT, PIN_MATRIZ_CLK, PIN_MATRIZ_CS, PIN_MATRIZ_DIN, PINES, RESISTENCIA_LED,
+    DHT,
+    LEDS,
+    PIN_BUZZER,
+    PIN_DHT,
+    PIN_MATRIZ_CLK,
+    PIN_MATRIZ_CS,
+    PIN_MATRIZ_DIN,
+    PINES,
+    RESISTENCIA_LED,
 )
 from duinovisor.ui import tema as T
 from duinovisor.ui.constantes import NOMBRE_LUZ
@@ -470,7 +478,7 @@ class Protoboard(tk.Canvas):
         Pillow). Con los dos en None solo recalcula zonas, recorridos y cables (la imagen ya está hecha)."""
         if pf is not None:
             usados = {str(pin) for pin in (*PINES.values(), PIN_DHT, PIN_BUZZER, PIN_MATRIZ_DIN, PIN_MATRIZ_CLK,
-                                           PIN_MATRIZ_CS)} | {"5V", "3V3", "SDA", "SCL"}
+                                           PIN_MATRIZ_CS)} | {"5V", "SDA", "SCL"}
             D.placa_arduino(pf, usados)
             D.protoboard(pf)
         self._montaje(pf, pd)
@@ -541,7 +549,7 @@ class Protoboard(tk.Canvas):
             D.modulo_lcd(p)
             D.modulo_matriz(p)
             D.modulo_bocina(p)
-            D.cables_modulos(p, {"5V": col_x(28), "GND_LCD": col_x(27), "GND_MAT": col_x(26), "GND_BUZ": col_x(25)})
+            D.cables_modulos(p, {"5V": col_x(28), "GND_LCD": col_x(27), "GND_MAT": col_x(26), "GND_BUZ": col_x(25), "5V_MAT": col_x(22)})
 
     def _pintar_led(self, c, forzar=False):
         b = self._brillos[c] / 255

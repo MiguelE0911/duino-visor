@@ -431,8 +431,7 @@ def test_secuencia_alerta_da_un_tic_suave_por_destello_y_nada_al_apagar(binario)
 def test_termometro_en_amarillo_hace_un_tic_lento_cada_2_segundos(binario):
     s = pasiva(binario, "> TERMO 22 28", "dht 25 50", "t 6500")
     tics = [t for t, hz, _ in tonos(s) if hz == 1000]
-    assert tics == [2000, 4000, 6000] or tics == [2001, 4001, 6001] or (len(tics) == 3 and 1990 < tics[0] < 2100)
-    assert all(b - a == 2000 for a, b in zip(tics, tics[1:]))
+    assert tics == [2060, 4060, 6060]            # uno cada 2 s, desde que llega la lectura (a los 60 ms)
 
 
 def test_buzz_off_calla_los_tics_del_amarillo(binario):
