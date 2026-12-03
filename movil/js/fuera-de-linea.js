@@ -25,6 +25,7 @@ export const ARCHIVOS = [
   "js/fuera-de-linea.js",
   "js/lineas.js",
   "js/luces.js",
+  "js/placa.js",
   "js/preferencias.js",
   "js/protocolo.js",
   "js/simulador.js",

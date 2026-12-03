@@ -60,9 +60,34 @@ export const LUZ_DE_ZONA = [
 ];
 export const NOMBRES_ZONA = ["Fresco", "Templado", "Calor"];   // uno por zona de LUZ_DE_ZONA
 
-// Bocina, matriz y pantalla (órdenes BUZZ, MAT y LCD del sketch). La bocina y la matriz no cuentan su estado:
-// la app recuerda lo último que envió. Las melodías son las de MELODIAS[] del sketch.
-export const MELODIAS = [["ESTRELLITA", "Estrellita"], ["CUMPLE", "Cumpleaños feliz"], ["NAVIDAD", "Navidad"]];
+// Bocina, matriz y pantalla (órdenes BUZZ, MAT y LCD del sketch). La placa no cuenta cómo las tiene: la app
+// muestra lo que le envió. Las melodías son las de MELODIAS[] del sketch, nota a nota ([hz, ms]; hz 0 = silencio):
+// la app y el demo las usan para saber cuándo acaba cada una y qué luz enciende cada nota (BRILLO_MUSICA).
+export const MELODIAS = [
+  ["ESTRELLITA", "Estrellita", [
+    [262, 400], [262, 400], [392, 400], [392, 400], [440, 400], [440, 400], [392, 800], [349, 400],
+    [349, 400], [330, 400], [330, 400], [294, 400], [294, 400], [262, 800], [392, 400], [392, 400],
+    [349, 400], [349, 400], [330, 400], [330, 400], [294, 800], [392, 400], [392, 400], [349, 400],
+    [349, 400], [330, 400], [330, 400], [294, 800], [262, 400], [262, 400], [392, 400], [392, 400],
+    [440, 400], [440, 400], [392, 800], [349, 400], [349, 400], [330, 400], [330, 400], [294, 400],
+    [294, 400], [262, 800],
+  ]],
+  ["CUMPLE", "Cumpleaños feliz", [
+    [392, 300], [392, 100], [440, 400], [392, 400], [523, 400], [494, 800], [392, 300], [392, 100],
+    [440, 400], [392, 400], [587, 400], [523, 800], [392, 300], [392, 100], [784, 400], [659, 400],
+    [523, 400], [494, 400], [440, 400], [698, 300], [698, 100], [659, 400], [523, 400], [587, 400],
+    [523, 800],
+  ]],
+  ["NAVIDAD", "Navidad", [
+    [330, 250], [330, 250], [330, 500], [330, 250], [330, 250], [330, 500], [330, 250], [392, 250],
+    [262, 375], [294, 125], [330, 1000], [349, 250], [349, 250], [349, 375], [349, 125], [349, 250],
+    [330, 250], [330, 250], [330, 125], [330, 125], [330, 250], [294, 250], [294, 250], [330, 250],
+    [294, 500], [392, 500],
+  ]],
+];
+export const BRILLO_MUSICA = 150;
+// Cómo arranca la placa (las variables del sketch): de aquí parten los − / + cuando no se sabe el valor.
+export const PLACA_DE_FABRICA = { sonido: true, volumen: 5, matriz: { activa: true, brillo: 4, giro: 0 }, lcdMapa: 1 };
 export const VOLUMEN_MIN = 1;
 export const VOLUMEN_MAX = 5;
 export const MAT_BRILLO_MAX = 15;

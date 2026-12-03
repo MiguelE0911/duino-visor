@@ -4,7 +4,8 @@
  * 3 LEDs con PWM (pines 3, 5, 6, tabla `leds[]`) + sensor DHT11 (pin 2).
  * Placa: Arduino 101 o Mega 2560 (en la 101 solo 3, 5, 6 y 9 tienen PWM; en un UNO también valen).
  * Pantalla LCD 16x2 con adaptador I2C (opcional, sin librería): temperatura, humedad y lo que hace el semáforo.
- * Bocina en el pin 8 (activa por defecto; también pasiva con tone): pitidos del semáforo y alarma.
+ * Bocina en el pin 8 (activa por defecto; también pasiva con tone): pitidos del semáforo, alarma y melodías.
+ * La última orden manda: un LED manual, TERMO, SEQ o una melodía (BUZZ MUSICA) cortan lo que movía las luces antes.
  * Matriz de LEDs 8x8 con MAX7219 (opcional, orden MAT): DIN 11, CS 10, CLK 12; figura según el LED encendido.
  * Protocolo de texto, una orden por línea, por dos canales a la vez:
  *   - puerto serie a 9600 baudios (programa de escritorio);
@@ -241,9 +242,12 @@ void apagarTodos() {
   for (uint8_t i = 0; i < N_LEDS; i++) leds[i].modo = M_OFF;
 }
 
-// Una orden manual de LED cancela el semáforo térmico y las secuencias y deja
+void cortarMusica();
+
+// Una orden manual de LED cancela el semáforo térmico, las secuencias y la música y deja
 // todo apagado, para que no queden LEDs encendidos por detrás.
 void cancelarAutomatismos() {
+  cortarMusica();
   if (termoActivo || seqDef != NULL) {
     termoActivo = false; zona = -1;
     seqDef = NULL; seqPausa = false;
@@ -278,6 +282,11 @@ void silenciarBocina() {
   noTone(PIN_BUZZER);
   digitalWrite(PIN_BUZZER, LOW);
   bocinaSuena = false;
+}
+
+// La última orden manda: un LED, TERMO o SEQ cortan la melodía (y su nota) antes de mover las luces.
+void cortarMusica() {
+  if (melodia != NULL) silenciarBocina();
 }
 
 void pitar(uint16_t hz, uint16_t ms, uint8_t veces, uint16_t pausa) {
@@ -651,6 +660,7 @@ void actualizarSecuencia(uint32_t ahora) {
 void ordenSeq(char **tok, uint8_t n, uint32_t ahora, Print &out) {
   if (n < 2 || n > 3) { out.println("ERR uso SEQ nombre [vel] | OFF | PAUSA | SEGUIR"); return; }
   if (strcmp(tok[1], "OFF") == 0) {
+    cortarMusica();
     if (seqDef != NULL) { seqDef = NULL; seqPausa = false; apagarTodos(); }
     out.println("OK SEQ");
   } else if (strcmp(tok[1], "PAUSA") == 0) {
@@ -679,6 +689,7 @@ void ordenSeq(char **tok, uint8_t n, uint32_t ahora, Print &out) {
     }
     long vel = 100;
     if (n == 3 && (!numero(tok[2], vel) || vel < 25 || vel > 400)) { out.println("ERR velocidad 25-400"); return; }
+    cortarMusica();
     termoActivo = false; zona = -1;
     seqLuzAntes = false;
     seqDef = def; seqPaso = 0; seqVel = (uint16_t)vel; seqPausa = false; seqInicioPaso = ahora;
@@ -759,10 +770,12 @@ void procesarComando(char *texto, Print &out) {
 
   } else if (strcmp(tok[0], "TERMO") == 0) {
     if (n == 2 && strcmp(tok[1], "OFF") == 0) {
+      cortarMusica();
       termoActivo = false; zona = -1; seqDef = NULL; seqPausa = false; apagarTodos();
       out.println("OK TERMO");
     } else if (n == 3 && numero(tok[1], a) && numero(tok[2], b) && a < b) {
       termoMin = (float)a; termoMax = (float)b;
+      cortarMusica();
       termoActivo = true; zona = -1; seqDef = NULL; seqPausa = false; apagarTodos();   // se enciende con la próxima lectura
       out.println("OK TERMO");
     } else {
@@ -794,6 +807,7 @@ void procesarComando(char *texto, Print &out) {
         if (m == NULL) { out.println("ERR musica ESTRELLITA | CUMPLE | NAVIDAD | PARAR"); return; }
         silenciarBocina();
         seqDef = NULL; seqPausa = false;                         // la música manda sobre las luces
+        termoActivo = false; zona = -1;                          // y corta el semáforo térmico, como SEQ
         apagarTodos();
         melodia = m; notaActual = 0; notaSiguiente = ahora;
       }

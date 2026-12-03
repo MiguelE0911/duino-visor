@@ -508,6 +508,30 @@ def test_musica_para_la_secuencia(binario):
     assert "STATE SEQ OFF" in s or any(x.endswith("STATE SEQ OFF") for x in s)
 
 
+# ---- la última orden manda: lo que mueve las luces corta la música, y la música corta el semáforo térmico ----
+NOTAS_CUMPLE = {392, 440, 523, 494, 587, 784, 659, 698}
+
+
+def test_un_led_manual_corta_la_musica(binario):
+    c = COLORES[1]
+    s = pasiva(binario, "> BUZZ MUSICA CUMPLE", "t 500", f"> LED {c} ON 20", "t 3000", "> STATUS")
+    assert tonos(s) and all(t <= 500 for t, _, _ in tonos(s))                       # ni una nota más
+    assert f"STATE {c} ON 20 0 0 0" in respuestas(s)                                # y la luz pedida se queda
+    assert all(v == 20 for _, v in cambios_pwm(s, PINES[c]) if _ > 500)
+
+
+@pytest.mark.parametrize("orden", ["SEQ VIAL", "SEQ OFF", "TERMO 22 28", "TERMO OFF"])
+def test_seq_y_termo_cortan_la_musica(binario, orden):
+    s = pasiva(binario, "> BUZZ MUSICA CUMPLE", "t 500", f"> {orden}", "t 3000")
+    assert all(t <= 500 for t, hz, _ in tonos(s) if hz in NOTAS_CUMPLE)
+
+
+def test_la_musica_corta_el_semaforo_termico(binario):
+    s = correr(binario, "> DHT 1000", "> TERMO 22 28", "dht 25 50", "t 1100", "> BUZZ MUSICA NAVIDAD", "t 9000",
+               "dht 35 50", "t 3000", "pwm")
+    assert ultimo_pwm(s) == {pin: 0 for pin in PINES.values()}       # con el semáforo activo, el rojo parpadearía
+
+
 # ---------------------------------------------------------------- canal BLE (celular)
 def respuestas_ble(salida):
     return [x[3:] for x in salida if x.startswith("b< ")]
@@ -588,6 +612,15 @@ ORDENES_COMPARADAS = [
     "SEQ", "SEQ FOO", "SEQ PAUSA", "SEQ SEGUIR", "SEQ VIAL 10", "SEQ VIAL rapido", "SEQ VIAL 150", "STATUS",
     "SEQ PAUSA", "STATUS", "SEQ SEGUIR", "SEQ FANTASTICO", "STATUS", f"LED {COLORES[0]} ON 9", "STATUS",
     "SEQ ALERTA 400", "SEQ OFF", "STATUS", "A" * 64, "A" * 63, "\tping\t",
+    # bocina, matriz y pantalla
+    "BUZZ", "BUZZ ON", "BUZZ OFF", "BUZZ ALARMA", "BUZZ TIPO PASIVA", "BUZZ TIPO OTRA", "BUZZ VOL 3", "BUZZ VOL 0",
+    "BUZZ VOL x", "BUZZ TONO 1000 200", "BUZZ TONO 50 200", "BUZZ TONO 1000 5", "BUZZ MUSICA NOEXISTE",
+    "MAT", "MAT ON", "MAT OFF", "MAT BRILLO 15", "MAT BRILLO 16", "MAT GIRO 3", "MAT GIRO -1", "MAT X",
+    "LCD", "LCD MAPA 2", "LCD MAPA 3", "LCD MAPA", "LCD X",
+    # la música manda sobre las luces, y la última orden manda sobre la música
+    "SEQ VIAL", "BUZZ MUSICA ESTRELLITA", "STATUS", f"LED {COLORES[1]} ON 20", "STATUS",
+    "TERMO 22 28", "BUZZ MUSICA CUMPLE", "STATUS", "BUZZ MUSICA PARAR", "STATUS",
+    "BUZZ MUSICA NAVIDAD", "SEQ FANTASTICO", "STATUS", "BUZZ MUSICA NAVIDAD", "BUZZ OFF", "STATUS",
 ]
 
 

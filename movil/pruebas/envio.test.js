@@ -158,3 +158,18 @@ test("«LCD» sin pantalla falla con el ERR de la placa", async () => {
   envio.recibir("ERR sin pantalla");
   await assert.rejects(p, (e) => e.codigo === "ERR" && /sin pantalla/.test(e.message));
 });
+
+test("alAceptar avisa de cada orden confirmada (no de las rechazadas) antes de resolverla", async () => {
+  const aceptadas = [];
+  const { envio } = preparar({ alAceptar: (orden) => aceptadas.push(orden) });
+  const a = envio.enviar("BUZZ MUSICA CUMPLE");
+  await tic();
+  envio.recibir("OK BUZZ");
+  assert.deepEqual(aceptadas, ["BUZZ MUSICA CUMPLE"]);
+  await a;
+  const b = envio.enviar("MAT GIRO 9");
+  await tic();
+  envio.recibir("ERR giro 0-3");
+  await assert.rejects(b);
+  assert.deepEqual(aceptadas, ["BUZZ MUSICA CUMPLE"]);
+});

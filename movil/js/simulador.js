@@ -3,7 +3,7 @@
 //     responde lo mismo que el sketch compilado.
 //   - TransporteDemo: la misma interfaz que TransporteBle (transporte.js), con la placa simulada detrás.
 import { BLE, COLORES, SECUENCIAS, VEL_MAX, VEL_MIN } from "./catalogo.js";
-import { SecuenciaLocal, ledsDeZona, zonaTermo } from "./automatismos.js";
+import { MusicaLocal, SecuenciaLocal, ledsDeZona, zonaTermo } from "./automatismos.js";
 import { Rearmador, trozos } from "./lineas.js";
 
 const MAX_LINEA = 63;
@@ -21,7 +21,7 @@ export class PlacaSimulada {
     this.seq = new SecuenciaLocal();
     this.sonido = true;
     this.volumen = 5;
-    this.melodia = null;
+    this.musica = new MusicaLocal();  // BUZZ MUSICA: las luces siguen las notas
     this.matriz = { activa: true, brillo: 4, giro: 0 };
     this.lcdMapa = 1;
   }
@@ -35,7 +35,8 @@ export class PlacaSimulada {
   // Una línea de texto -> las líneas que responde.
   procesar(texto, ahora) {
     if (texto.length > MAX_LINEA) return ["ERR linea larga"];
-    this._sincronizarSeq(ahora); // el sketch avanza la animación en cada vuelta de loop()
+    this._sincronizarSeq(ahora); // el sketch avanza la animación y la melodía en cada vuelta de loop()
+    this._sincronizarMusica(ahora);
     const tok = texto.toUpperCase().split(/[ \t]+/).filter(Boolean).slice(0, MAX_TOKENS);
     if (tok.length === 0) return [];
     switch (tok[0]) {
@@ -49,7 +50,7 @@ export class PlacaSimulada {
       }
       case "TERMO": return this._termo(tok);
       case "SEQ": return this._seq(tok, ahora);
-      case "BUZZ": return this._buzz(tok);
+      case "BUZZ": return this._buzz(tok, ahora);
       case "MAT": return this._mat(tok);
       case "LCD": return this._lcd(tok);
       case "STATUS": return this._status(ahora);
@@ -60,6 +61,7 @@ export class PlacaSimulada {
   // Lo que hace leerSensor() del sketch: las líneas DATA que tocan en este instante.
   tick(ahora) {
     this._sincronizarSeq(ahora);
+    this._sincronizarMusica(ahora);
     if (ahora - this.ultimoDht < this.periodoDht) return [];
     this.ultimoDht = ahora;
     const [t, h] = this.lectura(ahora);
@@ -69,7 +71,27 @@ export class PlacaSimulada {
 
   _apagarTodos() { for (const l of Object.values(this.leds)) l.modo = "OFF"; }
 
+  // Como silenciarBocina() del sketch: si sonaba una melodía, se corta y se apaga todo.
+  _detenerMusica() {
+    if (this.musica.activa) {
+      this.musica.detener();
+      this._apagarTodos();
+    }
+  }
+
+  _sincronizarMusica(ahora) {
+    if (!this.musica.activa) return;
+    if (this.musica.terminada(ahora)) {
+      this._detenerMusica();
+      return;
+    }
+    const b = this.musica.brillos(ahora);
+    for (const [c, v] of Object.entries(b)) Object.assign(this.leds[c], { modo: v ? "ON" : "OFF", brillo: v });
+  }
+
+  // Un LED manual corta la melodía, el semáforo térmico y la animación (la última orden manda).
   _cancelarAutomatismos() {
+    this._detenerMusica();
     if (this.termoActivo || this.seq.activa) {
       this.termoActivo = false;
       this.zona = -1;
@@ -122,17 +144,27 @@ export class PlacaSimulada {
   }
 
   // La bocina, la matriz y la pantalla del demo no suenan ni se ven: contestan como la placa y recuerdan el ajuste.
-  _buzz(tok) {
+  _buzz(tok, ahora) {
     const n = tok.length, a = numero(tok[2]);
-    if (n === 2 && (tok[1] === "ON" || tok[1] === "OFF")) this.sonido = tok[1] === "ON";
-    else if (n === 2 && tok[1] === "ALARMA") { /* suena si el sonido está activo */ }
-    else if (n === 3 && tok[1] === "TIPO" && (tok[2] === "ACTIVA" || tok[2] === "PASIVA")) { /* sin efecto aquí */ }
+    if (n === 2 && (tok[1] === "ON" || tok[1] === "OFF")) {
+      this.sonido = tok[1] === "ON";
+      if (!this.sonido) this._detenerMusica();
+    } else if (n === 2 && tok[1] === "ALARMA") { /* suena si el sonido está activo */ }
+    else if (n === 3 && tok[1] === "TIPO" && (tok[2] === "ACTIVA" || tok[2] === "PASIVA")) this._detenerMusica();
     else if (n === 3 && tok[1] === "VOL") {
       if (a === null || a < 1 || a > 5) return ["ERR volumen 1-5"];
       this.volumen = a;
     } else if (n === 3 && tok[1] === "MUSICA") {
       if (!["ESTRELLITA", "CUMPLE", "NAVIDAD", "PARAR"].includes(tok[2])) return ["ERR musica ESTRELLITA | CUMPLE | NAVIDAD | PARAR"];
-      this.melodia = tok[2] === "PARAR" ? null : tok[2];
+      this._detenerMusica();
+      if (tok[2] !== "PARAR") {                 // la música manda sobre las luces: corta la animación y el semáforo
+        this.seq.detener();
+        this.termoActivo = false;
+        this.zona = -1;
+        this._apagarTodos();
+        this.musica.iniciar(tok[2], ahora);
+        this._sincronizarMusica(ahora);         // la primera nota suena enseguida, como en la placa
+      }
     } else if (n === 4 && tok[1] === "TONO") {
       const hz = numero(tok[2]), ms = numero(tok[3]);
       if (hz === null || ms === null || hz < 100 || hz > 5000 || ms < 20 || ms > 2000) return ["ERR tono 100-5000 Hz, 20-2000 ms"];
@@ -167,8 +199,10 @@ export class PlacaSimulada {
   _termo(tok) {
     const a = numero(tok[1]), b = numero(tok[2]);
     if (tok.length === 2 && tok[1] === "OFF") {
+      this._detenerMusica();
       this.termoActivo = false;
     } else if (tok.length === 3 && a !== null && b !== null && a < b) {
+      this._detenerMusica();
       this.termo = [a, b];
       this.termoActivo = true;
     } else {
@@ -184,6 +218,7 @@ export class PlacaSimulada {
     if (tok.length < 2 || tok.length > 3) return ["ERR uso SEQ nombre [vel] | OFF | PAUSA | SEGUIR"];
     const accion = tok[1];
     if (accion === "OFF") {
+      this._detenerMusica();
       if (this.seq.activa) {
         this.seq.detener();
         this._apagarTodos();
@@ -201,6 +236,7 @@ export class PlacaSimulada {
       vel = numero(tok[2]);
       if (vel === null || vel < VEL_MIN || vel > VEL_MAX) return ["ERR velocidad 25-400"];
     }
+    this._detenerMusica();
     this.termoActivo = false;
     this.zona = -1;
     this.seq.iniciar(accion, vel, ahora);
@@ -215,6 +251,7 @@ export class PlacaSimulada {
 
   _status(ahora) {
     this._sincronizarSeq(ahora);
+    this._sincronizarMusica(ahora);
     const filas = Object.entries(this.leds).map(([c, l]) => `STATE ${c} ${l.modo} ${l.brillo} ${l.on} ${l.off} ${l.periodo}`);
     filas.push(this.seq.activa
       ? `STATE SEQ ${this.seq.nombre} ${this.seq.vel} ${this.seq.pausada ? "PAUSA" : "RUN"}`

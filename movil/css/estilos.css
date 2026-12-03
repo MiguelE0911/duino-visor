@@ -147,6 +147,7 @@ code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-siz
 }
 .interruptor[aria-checked="true"] { background: var(--color); }
 .interruptor[aria-checked="true"] .perilla { transform: translateX(24px); }
+.interruptor.desconocido .perilla { transform: translateX(12px); opacity: .7; }   /* no se sabe: al centro */
 
 /* barra deslizante: gruesa, con el tramo lleno del color de la luz */
 input[type="range"] {

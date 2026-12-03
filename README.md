@@ -127,8 +127,10 @@ node pruebas/herramientas/iconos.mjs   # rehace los íconos PNG si cambias icono
 - **Placa:** la bocina (sonido, volumen de 1 a 5, las melodías y «Probar la bocina»), la matriz de LEDs 8x8
   (encendida, brillo y giro), la pantalla LCD («Probar la pantalla» y el mapa de pines) y la **Terminal**: el
   registro de lo enviado y recibido y un campo para escribir cualquier orden a mano (`BUZZ VOL 3`, `MAT ON`...).
-  La placa no cuenta cómo tiene la bocina ni la matriz: la app muestra lo último que le envió y lo olvida al
-  reconectar.
+  La placa no cuenta cómo tiene la bocina ni la matriz (y el 101 no se reinicia al reconectar), así que al
+  conectar se ve «—» hasta que cambias cada ajuste desde aquí o desde la terminal; los − / + parten del valor de
+  fábrica y envían una sola orden cuando dejas de tocar. La melodía que suena se ve marcada hasta que acaba (la
+  app conoce sus notas) y, mientras tanto, el semáforo de Luces sigue las notas como la placa.
 - **Ajustes:** tema Automático (sigue al celular), Claro u Oscuro y los mismos 5 colores de acento que el
   escritorio (también la luna o el sol de la cabecera cambia el tema); la conexión con **Desconectar**; y
   «Acerca de». La apariencia también se abre sin placa, desde la pantalla de conexión.
@@ -169,7 +171,7 @@ Suena en tres casos:
 
 Órdenes (también desde la pestaña Terminal): `BUZZ ALARMA` (los tres pitidos), `BUZZ TONO 1000 200` (un pitido
 suelto de 200 ms; la frecuencia solo cuenta en la pasiva), `BUZZ OFF` (silencia los pitidos automáticos y la
-alarma), `BUZZ ON` y `BUZZ TIPO ACTIVA|PASIVA`. `BUZZ MUSICA ESTRELLITA|CUMPLE|NAVIDAD` toca una melodía (`BUZZ MUSICA PARAR` la corta); la pasiva toca las notas y la activa solo marca el ritmo. Durante la melodía las luces siguen las notas (un LED distinto por nota). En la pestaña Terminal, la tarjeta «Bocina» tiene una barra de volumen y botones para las melodías. `BUZZ VOL 1` a `BUZZ VOL 5` baja el volumen de la activa (5 = normal; la pasiva no cambia). Pitidos: un pitido al cambiar de luz en la secuencia; el amarillo parpadeando da un tic suave (1000 Hz, 40 ms) por destello; el rojo pita cada 1 s; el amarillo fijo no pita; en TERMO, tic lento cada 2 s en la zona amarilla y pitido cada 1 s en la roja. `BUZZ TONO` suena siempre, para comprobar el cableado aunque esté
+alarma), `BUZZ ON` y `BUZZ TIPO ACTIVA|PASIVA`. `BUZZ MUSICA ESTRELLITA|CUMPLE|NAVIDAD` toca una melodía (`BUZZ MUSICA PARAR` la corta); la pasiva toca las notas y la activa solo marca el ritmo. Durante la melodía las luces siguen las notas (un LED distinto por nota); empezarla corta la animación y el semáforo térmico, y una orden `LED`, `SEQ` o `TERMO` la corta (la última orden manda). En la pestaña Terminal, la tarjeta «Bocina» tiene una barra de volumen y botones para las melodías. `BUZZ VOL 1` a `BUZZ VOL 5` baja el volumen de la activa (5 = normal; la pasiva no cambia). Pitidos: un pitido al cambiar de luz en la secuencia; el amarillo parpadeando da un tic suave (1000 Hz, 40 ms) por destello; el rojo pita cada 1 s; el amarillo fijo no pita; en TERMO, tic lento cada 2 s en la zona amarilla y pitido cada 1 s en la roja. `BUZZ TONO` suena siempre, para comprobar el cableado aunque esté
 en silencio. Con la pasiva, la frecuencia distingue los pitidos (cambio agudo, rojo grave, alarma más aguda);
 con la activa solo cambia la duración. En la Mega, `tone()` usa el temporizador 2 y deja sin PWM los pines 9 y 10;
 los LEDs (3, 5, 6) no se ven afectados. En la Arduino 101 no se ha probado.
@@ -318,8 +320,8 @@ puede probar con apps genéricas como nRF Connect o Serial Bluetooth Terminal.
 | `FANTASTICO` | rojo, amarillo, verde, amarillo, 150 ms cada uno |
 | `ALERTA` | amarillo 0,5 s encendido y 0,5 s apagado |
 
-La velocidad escala todas las duraciones (mínimo 20 ms por paso). Una orden `LED` manual, `TERMO` o `SEQ` nuevo
-cancela lo anterior: **la última orden manda**.
+La velocidad escala todas las duraciones (mínimo 20 ms por paso). Una orden `LED` manual, `TERMO`, `SEQ` nuevo o
+una melodía (`BUZZ MUSICA`) cancela lo anterior: **la última orden manda**.
 
 El semáforo 3D, la protoboard y los chips de cada luz no leen nada del Arduino: calculan lo mismo con el modelo de
 `duinovisor/dominio` (`SecuenciaLocal`, `brillo_en`, `zona_termo`), arrancando en el instante en que el Arduino
@@ -373,9 +375,9 @@ secuencia en marcha, la app envía `SEQ OFF` antes. El semáforo térmico, en ca
 
 ```bash
 pip install -e ".[pruebas]"
-python -m pytest -q             # 181 pruebas
+python -m pytest -q             # 292 pruebas
 ruff check duinovisor tests     # lint (reglas fijadas en pyproject.toml)
-cd movil && node --test         # 78 pruebas de la app del celular
+cd movil && node --test         # 87 pruebas de la app del celular
 ```
 
 Las pruebas de comportamiento del sketch (`tests/firmware/test_sketch.py`) compilan el `.ino` con **g++** contra un

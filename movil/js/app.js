@@ -1,10 +1,13 @@
 // Arranque y pantalla de la app del celular. Une el transporte (Bluetooth o demo), el envío con confirmación
 // y lo que se muestra. La lógica que no necesita la pantalla está en los otros módulos, con sus pruebas.
-import { LEDS, NOMBRES_SEQ, NOMBRES_ZONA, ledPorId } from "./catalogo.js";
-import { SecuenciaLocal, ledsDeZona, zonaTermo } from "./automatismos.js";
+import { LEDS, MELODIAS, NOMBRES_SEQ, NOMBRES_ZONA, ledPorId } from "./catalogo.js";
+import { MusicaLocal, SecuenciaLocal, duracionMelodia, ledsDeZona, zonaTermo } from "./automatismos.js";
 import { Alarma, MAX_EN_GRAFICA, MAX_LECTURAS, csvLecturas, nombreCsv, periodoEstimado, zonaDeLeds } from "./clima.js";
 import { Envio } from "./envio.js";
 import { apagar, encender, estaEncendida, mismaLuz, ordenesTodas, trasOrdenSeq } from "./luces.js";
+import {
+  anotarPlaca, cortaLaMusica, melodiaQueEmpieza, placaDesconocida, placaVisible, siguienteValor,
+} from "./placa.js";
 import { POR_DEFECTO, cargar as cargarPrefs, guardar as guardarPrefsEn } from "./preferencias.js";
 import {
   brilloEn, comandoDht, comandoLcd, comandoLed, comandoMatriz, comandoMusica, comandoSeq, comandoSonido, comandoTermo,
@@ -23,7 +26,7 @@ const CALMA_ANTES_DE_STATUS_MS = 3000;   // la consulta periódica espera a que 
 const MAX_REGISTRO = 80;          // líneas visibles en la terminal
 const MAX_REGISTRO_COPIA = 600;   // líneas que se guardan para «Copiar registro»
 
-const ESPERA_UMBRAL_MS = 600;     // los − / + del semáforo térmico esperan a que dejes de tocar para enviar
+const ESPERA_UMBRAL_MS = 600;     // los − / + (semáforo térmico, volumen, matriz) esperan a que dejes de tocar
 const MAX_TIEMPOS_DATA = 12;      // lecturas recientes con las que se deduce cada cuánto mide el sensor
 
 const $ = (id) => document.getElementById(id);
@@ -34,11 +37,12 @@ const prefs = cargarPrefs(almacen);
 const umbralesValidos = ({ tmin, tmax }) => Number.isInteger(tmin) && Number.isInteger(tmax) && tmin < tmax;
 if (!umbralesValidos(prefs.termo)) prefs.termo = { ...POR_DEFECTO.termo };
 
-// La placa no dice cómo tiene la bocina, la matriz ni la pantalla: se recuerda lo último que se le envió.
-const placaInicial = () => ({ sonido: true, volumen: 5, melodia: null, matriz: { activa: true, brillo: 4, giro: 0 }, lcdMapa: 1 });
-
 const app = {
-  placa: placaInicial(),
+  // La placa no dice cómo tiene la bocina, la matriz ni la pantalla: se sabe lo que aceptó desde que se conectó
+  // (js/placa.js). `placaPendiente`: lo que − / + van a enviar cuando dejes de tocar ({volumen, brillo, giro}).
+  placa: placaDesconocida(),
+  placaPendiente: {},
+  musica: new MusicaLocal(),   // copia local de la melodía que suena: las luces siguen las notas
   vistaPlaca: null,
   transporte: null,
   envio: null,
@@ -137,10 +141,9 @@ function conectar(transporte, esDemo) {
       pintarDiagnostico();
       marcarLenta(true);
     },
+    alAceptar: alAceptarOrden,
   });
   app.danadas = 0;
-  app.placa = placaInicial();
-  app.vistaPlaca?.pintar(app.placa);
   app.registro = [];
   app.t0Registro = performance.now();
   $("registro").replaceChildren();
@@ -189,6 +192,7 @@ function alEstado(estado, detalle) {
     $("aviso-reconexion-texto").textContent = `Intento ${detalle?.intento ?? 1}: volveré a probar en ${seg} s. Acerca el celular a la placa.`;
   }
   if (estado === "conectado") {
+    olvidarPlaca();
     prepararClima();
     mostrarConectado(true);
     comprobarPlaca();
@@ -231,7 +235,7 @@ async function leerEstado() {
   const ahora = performance.now();
   for (const [id, cfg] of Object.entries(leds)) {
     if (JSON.stringify(app.leds[id]) !== JSON.stringify(cfg)) app.t0[id] = ahora;
-    if (!seq && !app.termo.activo && estaEncendida(cfg)) app.recordados[id] = cfg;
+    if (!seq && !app.termo.activo && !app.musica.activa && estaEncendida(cfg)) app.recordados[id] = cfg;
   }
   app.leds = leds;
   if (seq) {
@@ -454,6 +458,10 @@ function irA(pantalla) {
 // «Control manual», «Animación: …» o «Semáforo térmico: …», para la tarjeta «Tus luces».
 function modoLuces() {
   const seq = app.seqInfo;
+  if (app.musica.activa) {
+    const nombre = MELODIAS.find(([clave]) => clave === app.musica.nombre)?.[1] ?? app.musica.nombre;
+    return `Música: ${nombre} (las luces siguen las notas)`;
+  }
   if (seq) return `Animación: ${NOMBRES_SEQ[seq.nombre] ?? seq.nombre}${seq.pausada ? " (en pausa)" : ""}`;
   if (app.termo.activo) {
     return `Semáforo térmico: ${app.termo.zona >= 0 ? NOMBRES_ZONA[app.termo.zona].toLowerCase() : "esperando una lectura"}`;
@@ -474,7 +482,7 @@ function pintarLuces() {
 function animarLuces() {
   if (app.visible === "luces" && app.transporte?.conectado) {
     const ahora = performance.now();
-    const brillos = app.seq.brillos(ahora);
+    const brillos = app.seq.brillos(ahora) ?? app.musica.brillos(ahora);
     const niveles = {};
     for (const { id } of LEDS) {
       const propio = app.previa[id] ?? app.pendiente[id]?.cfg;
@@ -626,14 +634,10 @@ function exportar() {
   mostrarMensaje(`Se descargaron ${lecturas.length} ${lecturas.length === 1 ? "lectura" : "lecturas"}.`);
 }
 
-// Una orden escrita a mano en la terminal también puede cambiar el sensor, el semáforo, la bocina, la matriz o la pantalla.
+// Una orden escrita a mano en la terminal también puede cambiar el sensor o el semáforo (la bocina, la matriz y la
+// pantalla se anotan en alAceptarOrden, para cualquier orden).
 function anotarOrdenAMano(orden) {
   const p = orden.split(/\s+/);
-  if (p[0] === "BUZZ" || p[0] === "MAT" || p[0] === "LCD") {
-    anotarPlaca(p);
-    pintarPlaca();
-    return;
-  }
   if (p[0] === "DHT") {
     app.periodo = Number(p[1]);
     app.tiemposData = [];
@@ -649,35 +653,71 @@ function anotarOrdenAMano(orden) {
 }
 
 // ---------------------------------------------------------------- bocina, matriz y pantalla
-// Recuerda lo que la placa aceptó (la orden ya fue confirmada con OK).
-function anotarPlaca(p) {
-  const v = Number(p[2]);
-  const { placa } = app;
-  if (p[0] === "BUZZ") {
-    if (p[1] === "ON" || p[1] === "OFF") placa.sonido = p[1] === "ON";
-    else if (p[1] === "VOL") placa.volumen = v;
-    else if (p[1] === "MUSICA") placa.melodia = p[2] === "PARAR" ? null : p[2];
-  } else if (p[0] === "MAT") {
-    if (p[1] === "ON" || p[1] === "OFF") placa.matriz.activa = p[1] === "ON";
-    else if (p[1] === "BRILLO") placa.matriz.brillo = v;
-    else if (p[1] === "GIRO") placa.matriz.giro = v;
-  } else if (p[0] === "LCD" && p[1] === "MAPA") {
-    placa.lcdMapa = v;
+// Cada orden que la placa confirma, venga de donde venga (pestañas o terminal): se anota cómo quedan la bocina,
+// la matriz y la pantalla, y se sigue a la melodía. En la placa la última orden manda: la música corta la animación
+// y el semáforo térmico, y una luz, SEQ, TERMO, BUZZ OFF o BUZZ TIPO cortan la música.
+function alAceptarOrden(orden) {
+  const nombre = melodiaQueEmpieza(orden);
+  if (cortaLaMusica(orden)) pararMusicaLocal();
+  if (nombre) empezarMusicaLocal(nombre);
+  const antes = app.placa;
+  app.placa = anotarPlaca(antes, orden);
+  if (JSON.stringify(antes) !== JSON.stringify(app.placa)) pintarPlaca();
+}
+
+let temporizadorMusica = null;
+
+function empezarMusicaLocal(nombre) {
+  apagarTermoLocal();
+  app.seq.detener();
+  app.seqInfo = null;
+  const ahora = performance.now();
+  for (const { id } of LEDS) {
+    app.leds[id] = apagar(app.leds[id] ?? ledConfig(id));
+    app.t0[id] = ahora;
   }
+  app.musica.iniciar(nombre, ahora);
+  temporizadorMusica = setTimeout(() => {    // la placa la termina sola y apaga las luces
+    pararMusicaLocal();
+    app.placa = { ...app.placa, melodia: null };
+    pintarPlaca();
+  }, duracionMelodia(nombre));
+  pintarLuces();
+}
+
+// Como silenciarBocina() del sketch: si sonaba una melodía, se acaba y quedan todas las luces apagadas.
+function pararMusicaLocal() {
+  clearTimeout(temporizadorMusica);
+  if (!app.musica.activa) return;
+  app.musica.detener();
+  const ahora = performance.now();
+  for (const { id } of LEDS) {
+    app.leds[id] = apagar(app.leds[id] ?? ledConfig(id));
+    app.t0[id] = ahora;
+  }
+  pintarLuces();
+}
+
+// Al conectar (o reconectar) no se sabe cómo tiene la placa la bocina y la matriz, ni si sigue sonando música.
+function olvidarPlaca() {
+  pararMusicaLocal();
+  for (const t of Object.values(temporizadoresPasos)) clearTimeout(t);
+  app.placa = placaDesconocida();
+  app.placaPendiente = {};
+  pintarPlaca();
 }
 
 function pintarPlaca() {
-  app.vistaPlaca?.pintar(app.placa);
+  const enviando = Object.keys(app.placaPendiente);
+  app.vistaPlaca?.pintar({ ...placaVisible(app.placa, app.placaPendiente), enviando });
 }
 
-// Envía una orden de la pestaña Placa; si la placa la acepta, se recuerda. Devuelve la respuesta o null.
+// Envía una orden de la pestaña Placa (alAceptarOrden la anota si la placa la acepta). Devuelve la respuesta o null.
 async function ordenPlaca(orden, clave) {
   if (!app.transporte?.conectado) return null;
   app.ultimaOrden = Date.now();
   try {
-    const r = await app.envio.enviar(orden, { clave });
-    anotarPlaca(orden.split(/\s+/));
-    return r;
+    return await app.envio.enviar(orden, { clave });
   } catch (e) {
     avisarFallo(e);
     return null;
@@ -686,21 +726,45 @@ async function ordenPlaca(orden, clave) {
   }
 }
 
+// − / + del volumen y de la matriz: el número cambia al momento y la orden sale cuando dejas de tocar (como los
+// umbrales del semáforo térmico), así varios toques seguidos son una sola orden.
+const temporizadoresPasos = {};
+const ORDEN_DEL_PASO = {
+  volumen: (v) => [comandoVolumen(v), "BUZZ VOL"],
+  brillo: (v) => [comandoMatriz("BRILLO", v), "MAT BRILLO"],
+  giro: (v) => [comandoMatriz("GIRO", v), "MAT GIRO"],
+};
+
+function cambiarPaso(nombre, paso) {
+  if (!app.transporte?.conectado) return;
+  const actual = placaVisible(app.placa, app.placaPendiente);
+  const valor = nombre === "volumen" ? actual.volumen : actual.matriz[nombre];
+  app.placaPendiente[nombre] = siguienteValor(nombre, valor, paso);
+  app.ultimaOrden = Date.now();
+  pintarPlaca();
+  clearTimeout(temporizadoresPasos[nombre]);
+  temporizadoresPasos[nombre] = setTimeout(() => enviarPaso(nombre), ESPERA_UMBRAL_MS);
+}
+
+async function enviarPaso(nombre) {
+  const valor = app.placaPendiente[nombre];
+  if (valor === undefined) return;
+  const [orden, clave] = ORDEN_DEL_PASO[nombre](valor);
+  await ordenPlaca(orden, clave);          // si falla, se vuelve a ver lo confirmado
+  if (app.placaPendiente[nombre] === valor) delete app.placaPendiente[nombre];
+  pintarPlaca();
+}
+
 const accionesPlaca = {
   sonido: (si) => ordenPlaca(comandoSonido(si), "BUZZ SONIDO"),
-  volumen: (v) => ordenPlaca(comandoVolumen(v), "BUZZ VOL"),
+  paso: cambiarPaso,
   melodia: (nombre) => ordenPlaca(comandoMusica(nombre), "BUZZ MUSICA"),
   async tono() {
-    if (await ordenPlaca(comandoTono(1000, 200), "BUZZ TONO") && !app.placa.sonido) {
+    if (await ordenPlaca(comandoTono(1000, 200), "BUZZ TONO") && app.placa.sonido === false) {
       mostrarMensaje("La bocina está en silencio: el tono de prueba suena igual.");
     }
   },
-  async matriz({ activa, brillo, giro }) {
-    const antes = app.placa.matriz;
-    if (activa !== antes.activa) await ordenPlaca(comandoMatriz(activa ? "ON" : "OFF"), "MAT ONOFF");
-    else if (brillo !== antes.brillo) await ordenPlaca(comandoMatriz("BRILLO", brillo), "MAT BRILLO");
-    else if (giro !== antes.giro) await ordenPlaca(comandoMatriz("GIRO", giro), "MAT GIRO");
-  },
+  matriz: (activa) => ordenPlaca(comandoMatriz(activa ? "ON" : "OFF"), "MAT ONOFF"),
   async lcdProbar() {
     const r = await ordenPlaca(comandoLcd(), "LCD");
     if (r) mostrarMensaje(`Pantalla encontrada (dirección 0x${r.respuesta.texto.replace("LCD ", "")}). Se vuelve a arrancar.`);
