@@ -2,7 +2,8 @@
 // Espejo de duinovisor/dominio/protocolo.py y leds.py. Puro: sin Bluetooth ni pantalla.
 import {
   BRILLO_MAX, COLORES, MAX_DHT_MS, MAX_MS, MIN_BLINK_MS, MIN_DHT_MS, MIN_FADE_MS, MODOS, NOMBRES_MODO,
-  NOMBRES_RITMO, PONG, RITMOS, SECUENCIAS, VEL_MAX, VEL_MIN, ledPorId,
+  MAT_BRILLO_MAX, MAT_GIRO_MAX, MELODIAS, NOMBRES_RITMO, PONG, RITMOS, SECUENCIAS, VEL_MAX, VEL_MIN, VOLUMEN_MAX,
+  VOLUMEN_MIN, ledPorId,
 } from "./catalogo.js";
 
 // Configuración de un LED, con los mismos campos que LedConfig de Python.
@@ -60,6 +61,47 @@ export function comandoSeq(nombre, vel = 100) {
   return vel === 100 ? `SEQ ${nombre}` : `SEQ ${nombre} ${vel}`;
 }
 
+// Bocina: BUZZ ON | OFF | VOL 1-5 | MUSICA nombre | MUSICA PARAR | TONO hz ms.
+export function comandoSonido(si) {
+  return si ? "BUZZ ON" : "BUZZ OFF";
+}
+
+export function comandoVolumen(v) {
+  if (!Number.isInteger(v) || v < VOLUMEN_MIN || v > VOLUMEN_MAX) {
+    throw new Error(`el volumen debe estar entre ${VOLUMEN_MIN} y ${VOLUMEN_MAX}`);
+  }
+  return `BUZZ VOL ${v}`;
+}
+
+export function comandoMusica(nombre) {
+  if (nombre == null) return "BUZZ MUSICA PARAR";
+  if (!MELODIAS.some(([clave]) => clave === nombre)) throw new Error(`melodía desconocida: ${nombre}`);
+  return `BUZZ MUSICA ${nombre}`;
+}
+
+export function comandoTono(hz, ms) {
+  if (!Number.isInteger(hz) || hz < 100 || hz > 5000 || !Number.isInteger(ms) || ms < 20 || ms > 2000) {
+    throw new Error("el tono va de 100 a 5000 Hz y dura de 20 a 2000 ms");
+  }
+  return `BUZZ TONO ${hz} ${ms}`;
+}
+
+// Matriz 8x8: MAT ON | OFF | BRILLO 0-15 | GIRO 0-3.
+export function comandoMatriz(accion, valor) {
+  if (accion === "ON" || accion === "OFF") return `MAT ${accion}`;
+  const tope = accion === "BRILLO" ? MAT_BRILLO_MAX : accion === "GIRO" ? MAT_GIRO_MAX : null;
+  if (tope === null) throw new Error(`orden de matriz desconocida: ${accion}`);
+  if (!Number.isInteger(valor) || valor < 0 || valor > tope) throw new Error(`${accion.toLowerCase()} de 0 a ${tope}`);
+  return `MAT ${accion} ${valor}`;
+}
+
+// Pantalla LCD: LCD (comprobar y reiniciar) | LCD MAPA 1-2.
+export function comandoLcd(mapa = null) {
+  if (mapa === null) return "LCD";
+  if (mapa !== 1 && mapa !== 2) throw new Error("el mapa de pines es 1 o 2");
+  return `LCD MAPA ${mapa}`;
+}
+
 // ---------------------------------------------------------------- respuestas
 // {tipo: PONG | DATA | DATA_ERR | OK | ERR | STATE | OTRO, texto, temperatura?, humedad?}
 export function interpretar(linea) {
@@ -86,7 +128,8 @@ export function lineaValida(linea) {
   const formas = [
     String.raw`${PONG} \d+`,
     String.raw`DATA T=-?\d+\.\d H=-?\d+\.\d`, "DATA ERR",
-    `OK(?: (?:LED ${led}|DHT|TERMO|SEQ|STATUS))?`,
+    `OK(?: (?:LED ${led}|DHT|TERMO|SEQ|STATUS|BUZZ|MAT))?`,
+    String.raw`OK LCD (?:27|3F)`, "OK LCD MAPA [12]",
     "ERR [ -~]*",
     String.raw`STATE ${led} (?:${MODOS.join("|")})(?: \d+){4}`,
     String.raw`STATE SEQ (?:OFF|(?:${seq}) \d+ (?:RUN|PAUSA))`,

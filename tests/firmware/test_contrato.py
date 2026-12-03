@@ -121,6 +121,45 @@ def test_movil_mismas_animaciones_y_semaforo(catalogo_movil):
     assert zonas == esperado
 
 
+def notas_del_sketch(nombre: str) -> list[list[int]]:
+    """Las notas [hz, ms] de MEL_<nombre> en el sketch, con las duraciones con nombre (NA, NB) ya resueltas."""
+    duraciones = {m.group(1): int(m.group(2)) for m in re.finditer(r"#define\s+(N[A-Z])\s+(\d+)\b", SKETCH)}
+    cuerpo = re.search(rf"const Nota MEL_{nombre}\[\] = \{{(.*?)\}};", SKETCH, re.S).group(1)
+    return [[int(hz), int(ms) if ms.isdigit() else duraciones[ms]] for hz, ms in re.findall(r"\{(\d+),(\w+)\}", cuerpo)]
+
+
+def test_movil_mismas_melodias_que_el_sketch(catalogo_movil):
+    en_sketch = re.findall(r'\{\s*"(\w+)",\s*MEL_(\w+),', SKETCH)
+    assert [clave for clave, _ in en_sketch] == [m[0] for m in catalogo_movil["MELODIAS"]]
+    for (clave, tabla), (_, _, notas) in zip(en_sketch, catalogo_movil["MELODIAS"]):
+        assert notas == notas_del_sketch(tabla), clave
+    assert int(re.search(r"#define\s+BRILLO_MUSICA\s+(\d+)", SKETCH).group(1)) == catalogo_movil["BRILLO_MUSICA"]
+
+
+def rango_de_la_orden(orden: str, texto: str) -> tuple[int, int]:
+    """Los límites del mensaje «ERR <texto> a-b» dentro del bloque de la orden (BUZZ, MAT) en procesarComando."""
+    bloque = re.search(rf'strcmp\(tok\[0\], "{orden}"\) == 0\)(.*?)\}} else if \(strcmp\(tok\[0\]', SKETCH, re.S).group(1)
+    return tuple(map(int, re.search(rf'"ERR {texto} (\d+)-(\d+)"', bloque).groups()))
+
+
+def valor_inicial(variable: str) -> str:
+    return re.search(rf"^\w+\s+{variable}\s*=\s*(\w+);", SKETCH, re.M).group(1)
+
+
+def test_movil_mismos_rangos_y_valores_de_fabrica_de_bocina_matriz_y_pantalla(catalogo_movil):
+    c = catalogo_movil
+    assert rango_de_la_orden("BUZZ", "volumen") == (c["VOLUMEN_MIN"], c["VOLUMEN_MAX"])
+    assert rango_de_la_orden("MAT", "brillo") == (0, c["MAT_BRILLO_MAX"])
+    assert rango_de_la_orden("MAT", "giro") == (0, c["MAT_GIRO_MAX"])
+    fabrica = c["PLACA_DE_FABRICA"]
+    assert (valor_inicial("sonidoActivo") == "true") == fabrica["sonido"]
+    assert int(valor_inicial("volumen")) == fabrica["volumen"]
+    assert (valor_inicial("matActiva") == "true") == fabrica["matriz"]["activa"]
+    assert int(valor_inicial("matBrillo")) == fabrica["matriz"]["brillo"]
+    assert int(valor_inicial("matGiro")) == fabrica["matriz"]["giro"]
+    assert int(valor_inicial("lcdMapa")) == fabrica["lcdMapa"]
+
+
 # ------------------------------------------------ la app del celular (movil/js/tema.js) usa los mismos colores
 def test_movil_mismos_colores_que_el_escritorio():
     """Paletas, acentos y los colores derivados (ACENTO_SUAVE, ACENTO_HOVER) iguales en el celular y en la PC."""

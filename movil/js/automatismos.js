@@ -1,6 +1,8 @@
-// Lo que la placa hace sola: animaciones (SEQ) y semáforo térmico (TERMO).
-// Espejo de duinovisor/dominio/secuencias.py y termometro.py. Puro: tiempos en ms.
-import { COLORES, HISTERESIS_TERMO, LUZ_DE_ZONA, MIN_PASO_MS, SECUENCIAS, VEL_MAX, VEL_MIN } from "./catalogo.js";
+// Lo que la placa hace sola: animaciones (SEQ), melodías (BUZZ MUSICA) y semáforo térmico (TERMO).
+// Espejo de duinovisor/dominio/secuencias.py y termometro.py, y de actualizarMusica() del sketch. Puro: tiempos en ms.
+import {
+  BRILLO_MUSICA, COLORES, HISTERESIS_TERMO, LUZ_DE_ZONA, MELODIAS, MIN_PASO_MS, SECUENCIAS, VEL_MAX, VEL_MIN,
+} from "./catalogo.js";
 import { ledConfig } from "./protocolo.js";
 
 export const duracionPaso = (ms, vel) => Math.max(MIN_PASO_MS, Math.floor((ms * 100) / vel));
@@ -54,6 +56,43 @@ export class SecuenciaLocal {
     if (!this.activa) return null;
     const [, brillos] = SECUENCIAS[this.nombre][this.paso(t)];
     return Object.fromEntries(COLORES.map((c) => [c, brillos[c] ?? 0]));
+  }
+}
+
+// Notas [hz, ms] de una melodía, o undefined si no existe.
+export const notasDe = (nombre) => MELODIAS.find(([clave]) => clave === nombre)?.[2];
+
+// Cuánto dura una melodía en la placa, en ms (la suma de sus notas).
+export const duracionMelodia = (nombre) => (notasDe(nombre) ?? []).reduce((a, [, ms]) => a + ms, 0);
+
+// Copia local de la melodía que suena en la placa. Como actualizarMusica() del sketch: la nota k empieza cuando
+// acaban las anteriores y enciende solo el LED k % N (ninguno si es un silencio); al acabar la última, se apaga todo.
+export class MusicaLocal {
+  constructor() {
+    this.nombre = null;
+    this.inicio = 0;
+  }
+
+  get activa() { return this.nombre !== null; }
+
+  iniciar(nombre, t) {
+    if (!notasDe(nombre)) throw new Error(`melodía desconocida: ${nombre}`);
+    Object.assign(this, { nombre, inicio: t });
+  }
+
+  detener() { this.nombre = null; }
+
+  // ¿Ya sonó la última nota entera?
+  terminada(t) { return this.activa && t - this.inicio >= duracionMelodia(this.nombre); }
+
+  // {LED: brillo} de la nota que suena, o null si no hay melodía (o ya acabó).
+  brillos(t) {
+    if (!this.activa || this.terminada(t)) return null;
+    const notas = notasDe(this.nombre);
+    let k = 0, fin = notas[0][1];
+    while (t - this.inicio >= fin) fin += notas[++k][1];
+    const [hz] = notas[k];
+    return Object.fromEntries(COLORES.map((c, i) => [c, hz > 0 && i === k % COLORES.length ? BRILLO_MUSICA : 0]));
   }
 }
 

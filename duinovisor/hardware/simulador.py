@@ -94,8 +94,15 @@ class ArduinoSimulado:
             pass
         return None
 
+    def _cortar_musica(self):
+        """Como silenciarBocina() del sketch: sin melodía y, si sonaba una, todo apagado."""
+        if self.melodia is not None:
+            self.melodia = None
+            self._apagar_todos()
+
     def _cancelar_termo(self):
-        """Una orden manual de LED cancela el semáforo térmico y las secuencias."""
+        """Una orden manual de LED cancela el semáforo térmico, las secuencias y la música."""
+        self._cortar_musica()
         if self.termo_activo or self.seq.activa:
             self.termo_activo = False
             self.zona = -1
@@ -123,6 +130,7 @@ class ArduinoSimulado:
             return ["OK DHT"]
         if tok[0] == "TERMO":
             if len(tok) == 2 and tok[1] == "OFF":
+                self._cortar_musica()
                 self.termo_activo = False
                 self.zona = -1
                 self.seq.detener()
@@ -133,6 +141,7 @@ class ArduinoSimulado:
             if a is None or b is None or a >= b:
                 return ["ERR uso TERMO tmin tmax (tmin<tmax) | TERMO OFF"]
             self.termo = (a, b)
+            self._cortar_musica()
             self.termo_activo = True
             self.zona = -1
             self.seq.detener()
@@ -191,9 +200,12 @@ class ArduinoSimulado:
         """La bocina del simulador no suena: solo contesta como la placa y cuenta las alarmas."""
         if len(tok) == 2 and tok[1] in ("ON", "OFF"):
             self.sonido = tok[1] == "ON"
+            if tok[1] == "OFF":
+                self._cortar_musica()
         elif len(tok) == 2 and tok[1] == "ALARMA":
             self.alarmas_sonadas += 1 if self.sonido else 0
         elif len(tok) == 3 and tok[1] == "TIPO" and tok[2] in ("ACTIVA", "PASIVA"):
+            self._cortar_musica()
             self.bocina_activa = tok[2] == "ACTIVA"
         elif len(tok) == 3 and tok[1] == "VOL":
             v = self._num(tok[2])
@@ -203,7 +215,13 @@ class ArduinoSimulado:
         elif len(tok) == 3 and tok[1] == "MUSICA":
             if tok[2] not in ("ESTRELLITA", "CUMPLE", "NAVIDAD", "PARAR"):
                 return ["ERR musica ESTRELLITA | CUMPLE | NAVIDAD | PARAR"]
-            self.melodia = None if tok[2] == "PARAR" else tok[2]
+            self._cortar_musica()
+            if tok[2] != "PARAR":                   # la música manda: corta la animación y el semáforo térmico
+                self.termo_activo = False
+                self.zona = -1
+                self.seq.detener()
+                self._apagar_todos()
+                self.melodia = tok[2]
         elif len(tok) == 4 and tok[1] == "TONO":
             hz, ms = self._num(tok[2]), self._num(tok[3])
             if hz is None or ms is None or not 100 <= hz <= 5000 or not 20 <= ms <= 2000:
@@ -262,6 +280,7 @@ class ArduinoSimulado:
             return [uso]
         accion = tok[1]
         if accion == "OFF":
+            self._cortar_musica()
             if self.seq.activa:
                 self.seq.detener()
                 self._apagar_todos()
@@ -278,6 +297,7 @@ class ArduinoSimulado:
             vel = self._num(tok[2])
             if vel is None or not VEL_MIN <= vel <= VEL_MAX:
                 return ["ERR velocidad 25-400"]
+        self._cortar_musica()
         self.termo_activo = False
         self.zona = -1
         self.seq.iniciar(accion, vel, ahora)

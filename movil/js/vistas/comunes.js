@@ -45,17 +45,22 @@ export function interruptor(etiqueta, alTocar) {
   return b;
 }
 
-export const poner = (boton, si) => boton.setAttribute("aria-checked", String(Boolean(si)));
+// `si` null: no se sabe (la perilla queda al centro, en gris).
+export const poner = (boton, si) => {
+  boton.setAttribute("aria-checked", String(Boolean(si)));
+  boton.classList.toggle("desconocido", si === null);
+};
 
-// Un número que se cambia con botones grandes − y +, en vez de escribirlo. alCambiar(nuevo) decide si se acepta.
-// Devuelve {el, poner(valor, min, max)}: los botones se desactivan en los extremos.
+// Un número que se cambia con botones grandes − y +, en vez de escribirlo. alCambiar(nuevo, paso) decide si se
+// acepta (`paso` es −paso o +paso; `nuevo` es null si no se sabe el valor).
+// Devuelve {el, poner(valor, min, max)}: los botones se desactivan en los extremos. Con valor null se ve «—».
 export function pasos(titulo, unidad, paso, alCambiar) {
   const salida = crear("output", { clase: "pasos-valor", texto: "—" });
   const menos = crear("button", { type: "button", clase: "pasos-boton", "aria-label": `Bajar ${titulo.toLowerCase()}`, texto: "−" });
   const mas = crear("button", { type: "button", clase: "pasos-boton", "aria-label": `Subir ${titulo.toLowerCase()}`, texto: "+" });
   let valor = 0;
-  menos.addEventListener("click", () => alCambiar(valor - paso));
-  mas.addEventListener("click", () => alCambiar(valor + paso));
+  menos.addEventListener("click", () => alCambiar(valor === null ? null : valor - paso, -paso));
+  mas.addEventListener("click", () => alCambiar(valor === null ? null : valor + paso, paso));
   const el = crear("div", { clase: "fila-pasos" },
     crear("span", { clase: "pasos-titulo", texto: titulo }),
     crear("div", { clase: "pasos", role: "group", "aria-label": titulo }, menos, salida, mas));
@@ -63,9 +68,9 @@ export function pasos(titulo, unidad, paso, alCambiar) {
     el,
     poner(v, min, max) {
       valor = v;
-      salida.textContent = `${v} ${unidad}`;
-      menos.disabled = v - paso < min;
-      mas.disabled = v + paso > max;
+      salida.textContent = v === null ? "—" : `${v} ${unidad}`;
+      menos.disabled = v !== null && v - paso < min;
+      mas.disabled = v !== null && v + paso > max;
     },
   };
 }

@@ -23,9 +23,12 @@ export class ErrorEnvio extends Error {
 }
 
 export class Envio {
-  constructor(escribir, { esperaMs = 1500, reintentos = 1, temporizador = temporizadorReal, alPerder = () => {} } = {}) {
+  constructor(escribir, {
+    esperaMs = 1500, reintentos = 1, temporizador = temporizadorReal, alPerder = () => {}, alAceptar = () => {},
+  } = {}) {
     this.escribir = escribir;
     this.alPerder = alPerder; // se llama con la orden cada vez que su respuesta no llega a tiempo
+    this.alAceptar = alAceptar; // se llama con la orden cuando la placa la confirma, antes de resolver su promesa
     this.perdidas = 0;
     this.esperaMs = esperaMs;
     this.reintentos = reintentos;
@@ -66,8 +69,13 @@ export class Envio {
       return true;
     }
     const esperado = confirmacionDe(item.orden);
-    if ((m.tipo === "PONG" && esperado === null) || (m.tipo === "OK" && m.texto === esperado)) {
-      this._terminar(item, () => item.resolver({ respuesta: m, estados: item.estados }));
+    // «LCD» se responde «OK LCD 27» (o 3F, la dirección que encontró) y «LCD MAPA n», «OK LCD MAPA n».
+    const eslcd = esperado === "LCD" && m.tipo === "OK" && m.texto.startsWith("LCD ");
+    if ((m.tipo === "PONG" && esperado === null) || (m.tipo === "OK" && m.texto === esperado) || eslcd) {
+      this._terminar(item, () => {
+        this.alAceptar(item.orden);
+        item.resolver({ respuesta: m, estados: item.estados });
+      });
       return true;
     }
     if (m.tipo === "ERR") {

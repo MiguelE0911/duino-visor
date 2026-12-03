@@ -3,8 +3,8 @@ import { test } from "node:test";
 
 import { COLORES } from "../js/catalogo.js";
 import {
-  brilloEn, comandoDht, comandoLed, comandoSeq, comandoTermo, errores, interpretar, ledConfig, leerStatus,
-  resumenLed, ritmoDe,
+  brilloEn, comandoDht, comandoLcd, comandoLed, comandoMatriz, comandoMusica, comandoSeq, comandoSonido, comandoTermo,
+  comandoTono, comandoVolumen, errores, interpretar, ledConfig, leerStatus, lineaValida, resumenLed, ritmoDe,
 } from "../js/protocolo.js";
 
 const c = COLORES[0];
@@ -100,4 +100,36 @@ test("toda línea que envía la placa es válida; las pegadas o cortadas no", as
     "OK STA", "TUS", `ATE ${c} OFF 0 0 0 0`, "PONG OAC-LEDS 1DATA T=24.0 H=51.0"]) {
     assert.equal(lineaValida(rota), false, rota);
   }
+});
+
+test("órdenes de la bocina, la matriz y la pantalla", () => {
+  assert.equal(comandoSonido(true), "BUZZ ON");
+  assert.equal(comandoSonido(false), "BUZZ OFF");
+  assert.equal(comandoVolumen(3), "BUZZ VOL 3");
+  assert.equal(comandoMusica("CUMPLE"), "BUZZ MUSICA CUMPLE");
+  assert.equal(comandoMusica(null), "BUZZ MUSICA PARAR");
+  assert.equal(comandoTono(1000, 200), "BUZZ TONO 1000 200");
+  assert.equal(comandoMatriz("ON"), "MAT ON");
+  assert.equal(comandoMatriz("BRILLO", 15), "MAT BRILLO 15");
+  assert.equal(comandoMatriz("GIRO", 2), "MAT GIRO 2");
+  assert.equal(comandoLcd(), "LCD");
+  assert.equal(comandoLcd(2), "LCD MAPA 2");
+});
+
+test("valores fuera de rango no generan orden de bocina, matriz ni pantalla", () => {
+  assert.throws(() => comandoVolumen(0), /volumen/);
+  assert.throws(() => comandoVolumen(6), /volumen/);
+  assert.throws(() => comandoMusica("BABY"), /melodía/);
+  assert.throws(() => comandoTono(50, 200), /tono/);
+  assert.throws(() => comandoMatriz("BRILLO", 16), /brillo/);
+  assert.throws(() => comandoMatriz("GIRO", 4), /giro/);
+  assert.throws(() => comandoMatriz("X"), /matriz/);
+  assert.throws(() => comandoLcd(3), /mapa/);
+});
+
+test("las respuestas de BUZZ, MAT y LCD son líneas válidas (y las rotas no)", () => {
+  for (const l of ["OK BUZZ", "OK MAT", "OK LCD 27", "OK LCD 3F", "OK LCD MAPA 1", "OK LCD MAPA 2", "ERR sin pantalla"]) {
+    assert.ok(lineaValida(l), l);
+  }
+  for (const l of ["OK LCD 99", "OK LCD MAPA 3", "OK BUZZOK MAT", "OK LCD"]) assert.ok(!lineaValida(l), l);
 });

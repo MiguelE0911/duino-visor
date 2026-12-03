@@ -136,6 +136,7 @@ app.js ──► envio.js ──► protocolo.js ──► catalogo.js
    │        └──► vistas/semaforo.js          (semáforo 3D en SVG)
    ├──► vistas/ajustes.js, tema.js           (pantalla Ajustes: tema y color de acento)
    ├──► vistas/clima.js ──► clima.js         (pantalla Clima: avisos, frecuencia, zona, gráfica, CSV)
+   ├──► vistas/placa.js ──► placa.js         (pantalla Placa: bocina, matriz, LCD; la terminal está en index.html)
    ├──► preferencias.js                      (lo que se recuerda en el celular)
    ├──► sw.js ──► fuera-de-linea.js          (service worker: abrir sin internet)
    ├──► transporte.js ──► lineas.js          (Bluetooth: el único módulo que lo toca)
@@ -147,9 +148,10 @@ app.js ──► envio.js ──► protocolo.js ──► catalogo.js
 | `catalogo.js` | LEDs, UUID BLE, límites, animaciones, zonas del semáforo térmico y ritmos (espejo de `dominio/` y del sketch) | No |
 | `protocolo.js` | Armar órdenes, interpretar respuestas, leer `STATUS`, brillo en cada instante, textos de resumen | No |
 | `luces.js` | Qué configuración resulta de cada gesto (interruptor, modo, brillo, ritmo; completa tiempos válidos porque `STATUS` da 0 en los que el modo no usa), «todas a la vez» y cómo queda la placa tras una orden `SEQ` (`trasOrdenSeq`) | No |
-| `automatismos.js` | Animaciones (`SecuenciaLocal`) y zonas del semáforo térmico | No |
+| `automatismos.js` | Animaciones (`SecuenciaLocal`), melodías (`MusicaLocal`: qué luz enciende cada nota y cuándo acaba, como `actualizarMusica()` del sketch) y zonas del semáforo térmico | No |
+| `placa.js` | Lo que se sabe de la bocina, la matriz y la LCD (`null` = no se sabe: `STATUS` no lo dice), qué deja cada orden aceptada (`anotarPlaca`), qué órdenes cortan la música y el valor de − / + partiendo del de fábrica | No |
 | `lineas.js` | Partir una orden en paquetes de 20 bytes y rearmar las líneas que llegan | No |
-| `envio.js` | Una orden a la vez, espera su `OK`/`ERR`/`PONG`, un reintento; recoge las líneas `STATE` | No |
+| `envio.js` | Una orden a la vez, espera su `OK`/`ERR`/`PONG`, un reintento; recoge las líneas `STATE`; avisa de cada orden aceptada (`alAceptar`) | No |
 | `simulador.js` | `PlacaSimulada` (responde como el sketch) y `TransporteDemo` | No |
 | `transporte.js` | Web Bluetooth: elegir la placa, notificaciones, escribir en trozos, reconectar con esperas crecientes | Sí |
 | `vistas/luces.js` | Crea y pinta la pantalla Luces: «Tus luces» (semáforo, qué las controla, encender/apagar todas), tarjeta por LED (interruptor, modo, brillo, ritmo) y animaciones (velocidad de `VELOCIDADES_MOVIL`, sin acelerar; pausa) | Sí |
@@ -162,7 +164,8 @@ app.js ──► envio.js ──► protocolo.js ──► catalogo.js
 | `preferencias.js` | Semáforo térmico y avisos en `localStorage`; como `almacenamiento/preferencias.py`, solo acepta valores del tipo por defecto y nunca lanza | No (el almacén se pasa) |
 | `vistas/comunes.js` | Crear elementos y SVG, segmentados, interruptores y botones − / + | Sí |
 | `vistas/clima.js` | Crea y pinta la pantalla Clima: termómetro y gota (SVG), gráfica, frecuencia (`PERIODOS_MOVIL`), semáforo, avisos y CSV | Sí |
-| `app.js` | Conexión, estado de la placa, acciones de Luces y Clima, avisos, detalles y órdenes a mano | Sí |
+| `vistas/placa.js` | Crea y pinta la pantalla Placa: bocina (sonido, volumen, melodías), matriz (encendida, brillo, giro) y LCD (probar, mapa); «—» y «Enviando…» | Sí |
+| `app.js` | Conexión, estado de la placa, acciones de Luces, Clima y Placa, avisos, terminal y órdenes a mano | Sí |
 
 - **Instalable y sin internet:** `manifest.json` (rutas relativas: sirve en `/duino-visor/` de GitHub Pages y en
   `localhost`) e íconos PNG generados desde los SVG (`pruebas/herramientas/iconos.mjs`, con Edge o Chrome sin

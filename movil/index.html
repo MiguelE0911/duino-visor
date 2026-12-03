@@ -99,6 +99,29 @@
       <div id="vista-clima" class="vista-clima"></div>
     </section>
 
+    <section id="pantalla-placa" class="pantalla" hidden>
+      <h2 class="titulo-seccion">Placa</h2>
+      <div id="vista-placa" class="vista-placa"></div>
+
+      <!-- Terminal: lo que se envía y se recibe, y una orden a mano -->
+      <section class="tarjeta bloque" aria-labelledby="titulo-terminal">
+        <div>
+          <h3 id="titulo-terminal">Terminal</h3>
+          <p class="nota">Mensajes con la placa (→ enviado, ← recibido). Aquí también puedes escribir cualquier orden.</p>
+        </div>
+        <ol id="registro" class="registro" aria-live="off"></ol>
+        <form id="form-orden" class="form-orden" autocomplete="off">
+          <label for="orden" class="nota">Enviar una orden a mano (p. ej. <code>LED R ON 128</code>, <code>BUZZ VOL 3</code>, <code>MAT ON</code>):</label>
+          <div class="fila-orden">
+            <input id="orden" name="orden" type="text" maxlength="63" autocapitalize="characters" spellcheck="false"
+                   placeholder="PING" enterkeyhint="send">
+            <button class="boton boton-envio" type="submit">Enviar</button>
+          </div>
+        </form>
+        <button id="btn-copiar-registro" class="boton boton-secundario" type="button">Copiar registro</button>
+      </section>
+    </section>
+
     <section id="pantalla-ajustes" class="pantalla" hidden>
       <button id="btn-volver" class="boton boton-texto boton-volver" type="button" hidden>‹ Volver</button>
       <h2 class="titulo-seccion">Ajustes</h2>
@@ -116,20 +139,6 @@
           <dt>Mensajes perdidos</dt><dd id="det-perdidas">Ninguno</dd>
         </dl>
         <button id="btn-desconectar" class="boton boton-peligro" type="button">Desconectar</button>
-        <details id="detalles" class="detalles">
-          <summary>Mostrar detalles</summary>
-          <p class="nota">Mensajes con la placa (→ enviado, ← recibido):</p>
-          <ol id="registro" class="registro" aria-live="off"></ol>
-          <form id="form-orden" class="form-orden" autocomplete="off">
-            <label for="orden" class="nota">Enviar una orden a mano (p. ej. <code>LED R ON 128</code>):</label>
-            <div class="fila-orden">
-              <input id="orden" name="orden" type="text" maxlength="63" autocapitalize="characters" spellcheck="false"
-                     placeholder="PING" enterkeyhint="send">
-              <button class="boton boton-envio" type="submit">Enviar</button>
-            </div>
-          </form>
-          <button id="btn-copiar-registro" class="boton boton-secundario" type="button">Copiar registro</button>
-        </details>
       </section>
 
       <section class="tarjeta bloque acerca" aria-labelledby="titulo-acerca">
@@ -159,6 +168,10 @@
     <button class="pestana" data-pantalla="clima">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/></svg>
       Clima
+    </button>
+    <button class="pestana" data-pantalla="placa">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/></svg>
+      Placa
     </button>
     <button class="pestana" data-pantalla="ajustes">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>

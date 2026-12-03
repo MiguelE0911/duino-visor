@@ -186,3 +186,21 @@ def test_simulador_matriz_y_lcd_contestan_como_la_placa():
     assert s.procesar("LCD") == ["OK LCD 27"]
     assert s.procesar("LCD MAPA 2") == ["OK LCD MAPA 2"] and s.lcd_mapa == 2
     assert s.procesar("LCD MAPA 5") == ["ERR mapa 1-2"]
+
+
+def test_simulador_la_musica_y_las_luces_se_cortan_entre_si():
+    s = sim()
+    primero = COLORES[0]
+    s.procesar("TERMO 22 28")
+    s.procesar("SEQ VIAL")
+    assert s.procesar("BUZZ MUSICA ESTRELLITA") == ["OK BUZZ"]
+    assert s.melodia == "ESTRELLITA" and not s.seq.activa and not s.termo_activo        # la música manda
+    for orden in (f"LED {primero} ON 50", "SEQ VIAL", "SEQ OFF", "TERMO 22 28", "TERMO OFF", "BUZZ OFF",
+                  "BUZZ TIPO PASIVA", "BUZZ MUSICA PARAR"):
+        s.procesar("BUZZ MUSICA CUMPLE")
+        s.procesar(orden)
+        assert s.melodia is None, orden                                                 # y la última orden manda
+    s.procesar("BUZZ MUSICA CUMPLE")
+    for orden in ("BUZZ ON", "BUZZ VOL 2", "BUZZ TONO 1000 200", "MAT OFF", "LCD", "DHT 2000", "SEQ PAUSA"):
+        s.procesar(orden)
+    assert s.melodia == "CUMPLE"                                                        # lo que no toca las luces, no
