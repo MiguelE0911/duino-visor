@@ -229,6 +229,13 @@ def test_catalogo_es_la_unica_fuente_de_los_leds():
     assert sorted(x.fila for x in LEDS) == list(range(len(LEDS)))          # posiciones del semáforo sin huecos
 
 
+def test_ids_de_leds_sensores_y_modulos_no_se_repiten():
+    from duinovisor.dominio.placa import LEDS, MODULOS, SENSORES, modulo
+    ids = [x.id for x in (*LEDS, *SENSORES, *MODULOS)]
+    assert len(set(ids)) == len(ids)
+    assert all(modulo(m.id) is m and m.pines and m.descripcion for m in MODULOS)
+
+
 def test_secuencias_y_zonas_solo_nombran_leds_del_catalogo():
     from duinovisor.dominio.secuencias import SECUENCIAS
     from duinovisor.dominio.termometro import LUZ_DE_ZONA

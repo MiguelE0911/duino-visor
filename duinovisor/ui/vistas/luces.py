@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import tkinter as tk
 
-from duinovisor.dominio.placa import PINES
+from duinovisor.dominio.placa import LCD, MATRIZ, MODULOS, PINES
 from duinovisor.dominio.secuencias import VEL_MAX, VEL_MIN
 from duinovisor.ui import tema as T
 from duinovisor.ui.constantes import ANCHO_LATERAL, MODOS, NOMBRE_LUZ, OPCIONES_RITMO, ORDEN_SEMAFORO, SECUENCIAS
@@ -13,6 +13,9 @@ from duinovisor.ui.widgets.contenedores import Aviso, Desplazable, Tarjeta
 from duinovisor.ui.widgets.controles import Deslizador
 from duinovisor.ui.widgets.luces import Chip, SemaforoVirtual
 from duinovisor.ui.widgets.protoboard import Protoboard
+
+# Botón de la ficha de un módulo: la orden que queda escrita en la Terminal para probarlo
+ORDEN_DE_PRUEBA = {LCD.id: "LCD", MATRIZ.id: "MAT ON"}
 
 
 class LucesMixin:
@@ -187,11 +190,18 @@ class LucesMixin:
         (self.f_ms_fade.grid if modo == "FADE" else self.f_ms_fade.grid_remove)()
 
     def _accion_ficha(self, componente):
-        """Botón de la ficha: un sensor lleva a Clima; un LED señala su editor de la derecha."""
-        if componente is not None:
-            self.v_vista.set("clima")
-        else:
+        """Botón de la ficha: un sensor lleva a Clima; un módulo, a la Terminal (la pantalla y la matriz con su orden
+        de prueba ya escrita, la bocina a su tarjeta); un LED señala su editor de la derecha."""
+        if componente is None:
             self.t_editor.resaltar()
+        elif componente in {m.id for m in MODULOS}:
+            self.mostrar_vista("terminal")
+            if componente in ORDEN_DE_PRUEBA:
+                self.v_cmd.set(ORDEN_DE_PRUEBA[componente])
+                self.e_cmd.focus_set()
+                self.e_cmd.icursor("end")
+        else:
+            self.v_vista.set("clima")
 
     def _desbloquear(self):
         if self.aplicado.seq is not None:

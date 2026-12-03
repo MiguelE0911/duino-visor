@@ -654,6 +654,30 @@ def test_ficha_cerrar_reabrir_y_acciones(gui):
     assert gui.vista_actual == "clima"
 
 
+def test_fichas_de_la_pantalla_la_matriz_y_la_bocina(gui):
+    from duinovisor.dominio.placa import BOCINA, LCD, MATRIZ, MODULOS
+    pb = gui.protoboard
+    for m in MODULOS:
+        gui.mostrar_vista("semaforo")
+        gui.v_cmd.set("")
+        pb._clic((f"sel_{m.id}",))                                        # clic en el módulo: su ficha
+        assert pb.componente == m.id and pb.ficha_abierta
+        ficha = gui._ficha_actual()
+        assert ficha.titulo == m.nombre and ficha.tipo == m.tipo
+        pb._clic(("ficha", "ficha_accion"))                              # el botón lleva a la Terminal
+        assert gui.vista_actual == "terminal"
+    assert gui.v_cmd.get() == ""                                         # la bocina: sin orden escrita
+    pb._clic((f"sel_{LCD.id}",))
+    pb._clic(("ficha", "ficha_accion"))
+    assert gui.v_cmd.get() == "LCD"
+    pb._clic((f"sel_{MATRIZ.id}",))
+    pb._clic(("ficha", "ficha_accion"))
+    assert gui.v_cmd.get() == "MAT ON"
+    gui.v_vol.set(2)
+    pb._clic((f"sel_{BOCINA.id}",))
+    assert dict(gui._ficha_actual().filas)["Ahora"] == "Volumen 2 de 5"
+
+
 def test_tras_subir_el_sketch_un_fallo_de_conexion_se_reintenta(gui):
     gui.v_puerto.set("")                                   # conectar() solo avisa: no abre nada
     gui._reintentos_conexion = 2

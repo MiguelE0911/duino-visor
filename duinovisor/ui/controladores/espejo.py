@@ -2,12 +2,12 @@
 from __future__ import annotations
 
 from duinovisor.dominio.leds import COLORES, LedConfig, brillo_en
-from duinovisor.dominio.placa import led, sensor
+from duinovisor.dominio.placa import MODULOS, led, modulo, sensor
 from duinovisor.dominio.protocolo import Aplicado, Paso, confirmar
 from duinovisor.dominio.secuencias import NOMBRES_SEQ
 from duinovisor.dominio.termometro import leds_de_zona, zona_termo
 from duinovisor.ui.constantes import ZONAS
-from duinovisor.ui.fichas import Ficha, ficha_led, ficha_sensor
+from duinovisor.ui.fichas import Ficha, ficha_led, ficha_modulo, ficha_sensor
 
 
 def apagados() -> dict:
@@ -66,9 +66,14 @@ class EspejoMixin:
         return "Control manual"
 
     def _ficha_actual(self, brillos=None) -> Ficha:
-        """Ficha del componente elegido en la protoboard: un sensor si se hizo clic en él, si no el LED elegido."""
+        """Ficha del componente elegido en la protoboard: un sensor o un módulo si se hizo clic en él, si no el LED
+        elegido."""
         conectado = self.enlace.conectado
-        if self.protoboard.componente is not None:
+        elegido = self.protoboard.componente
+        if elegido in {m.id for m in MODULOS}:
+            ultima = self.lecturas[-1][1:] if self.lecturas else None
+            return ficha_modulo(modulo(elegido), conectado, ultima, self.v_vol.get())
+        if elegido is not None:
             periodo = self.aplicado.dht_ms
             if periodo is None:
                 try:

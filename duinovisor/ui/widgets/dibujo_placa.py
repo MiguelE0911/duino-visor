@@ -6,7 +6,7 @@ Los grosores y las letras se calculan con el zoom (`Pincel`) porque `Canvas.scal
 """
 from __future__ import annotations
 
-from duinovisor.dominio.placa import PIN_BUZZER, PIN_MATRIZ_CLK, PIN_MATRIZ_CS, PIN_MATRIZ_DIN
+from duinovisor.dominio.placa import BOCINA, LCD, MATRIZ, PIN_BUZZER, PIN_MATRIZ_CLK, PIN_MATRIZ_CS, PIN_MATRIZ_DIN
 from duinovisor.ui import tema as T
 from duinovisor.ui.widgets.base import rect_redondo
 from duinovisor.ui.widgets.geometria import bandas, curva_suave
@@ -381,6 +381,13 @@ X_MOD = 880                              # borde izquierdo de los módulos (sus 
 LCD_Y, LCD_PINES = 22, {"GND": 40, "VCC": 54, "SDA": 68, "SCL": 82}
 MAT_Y, MAT_PINES = 140, {"VCC": 160, "GND": 174, "DIN": 188, "CS": 202, "CLK": 216}
 BUZ_C, BUZ_PATAS = (1075, 196), ((1063, 244), (1087, 244))      # centro y patas (+ y −)
+R_BUZ = 27
+# Lo que ocupa cada módulo (para el clic, el halo y el anillo de selección)
+CAJAS_MODULOS = {
+    LCD.id: (X_MOD, LCD_Y, X_MOD + 270, LCD_Y + 98),
+    MATRIZ.id: (X_MOD, MAT_Y, X_MOD + 128, MAT_Y + 122),
+    BOCINA.id: (BUZ_C[0] - R_BUZ - 6, BUZ_C[1] - R_BUZ - 16, BUZ_C[0] + R_BUZ + 6, BUZ_PATAS[0][1] + 2),
+}
 
 
 def _pines_modulo(p: Pincel, x, pines: dict, colores: dict):
@@ -431,15 +438,28 @@ def modulo_bocina(p: Pincel):
     """Bocina activa (zumbador): cilindro negro con su agujero y sus dos patas (+ y −)."""
     c = p.c
     cx, cy = BUZ_C
+    r = R_BUZ
     for (x, y), mas in zip(BUZ_PATAS, (True, False)):
         c.create_line(x, cy + 18, x, y, fill="#a7adb3", width=p.a(1.8))
-    c.create_oval(cx - 27 + 2, cy - 27 + 4, cx + 27 + 2, cy + 27 + 4, fill=T.mezclar(p.mesa, "#000000", 0.25),
+    c.create_oval(cx - r + 2, cy - r + 4, cx + r + 2, cy + r + 4, fill=T.mezclar(p.mesa, "#000000", 0.25),
                   outline="")
-    c.create_oval(cx - 27, cy - 27, cx + 27, cy + 27, fill="#1c1d20", outline="#0a0a0b", width=p.a(1.4))
+    c.create_oval(cx - r, cy - r, cx + r, cy + r, fill="#1c1d20", outline="#0a0a0b", width=p.a(1.4))
     c.create_oval(cx - 22, cy - 22, cx + 22, cy + 22, fill="#26282c", outline="#3a3d42", width=p.a(1))
     c.create_oval(cx - 4.5, cy - 4.5, cx + 4.5, cy + 4.5, fill="#0a0a0b", outline="#3a3d42")
     c.create_text(cx - 14, cy - 15, text="+", fill="#dfe3e6", font=p.f(9, True))
     c.create_text(cx, cy - 37, text="Bocina activa", fill=TEXTO_BB, font=p.f(7, True))
+
+
+def modulo_marcas(p: Pincel, clave: str):
+    """Halo y anillo de un módulo (ocultos hasta que hagan falta): redondos en la bocina, con su caja en el resto."""
+    if clave == BOCINA.id:
+        marcas(p, clave, BUZ_C[0], BUZ_C[1], R_BUZ)
+        return
+    x0, y0, x1, y1 = CAJAS_MODULOS[clave]
+    rect_redondo(p.c, x0 - 7, y0 - 7, x1 + 7, y1 + 7, 9, fill="", outline=T.ACENTO, width=p.a(2.2), state="hidden",
+                 tags=(f"halo_{clave}",))
+    rect_redondo(p.c, x0 - 5, y0 - 5, x1 + 5, y1 + 5, 8, fill="", outline=T.ACENTO, width=p.a(2.4), state="hidden",
+                 tags=(f"anillo_{clave}",))
 
 
 def etiqueta_modulo(p: Pincel, x, y, texto, color):

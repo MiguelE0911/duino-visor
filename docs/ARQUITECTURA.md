@@ -61,9 +61,9 @@ como una sola clase.
 | `controladores/envio.py` | Leer la ventana, armar los pasos y enviarlos uno a uno esperando OK/ERR |
 | `controladores/cambios.py` | Qué muestra la barra de cambios sin aplicar (base, envío, aplicado, fallo) |
 | `controladores/espejo.py` | Lo que el Arduino está haciendo, calculado desde lo confirmado, y la ficha del componente elegido |
-| `fichas.py` | Textos de las fichas de la protoboard (sin Tkinter; se prueban solos) |
+| `fichas.py` | Textos de las fichas de la protoboard: LEDs, sensor y módulos (sin Tkinter; se prueban solos) |
 | `widgets/protoboard.py` | El lienzo de la protoboard: zoom, arrastre, teclado, paso del ratón, barra de herramientas y animación |
-| `widgets/dibujo_placa.py` | Cómo se dibuja cada pieza (placa, protoboard, cables, resistencias, LEDs, DHT11) |
+| `widgets/dibujo_placa.py` | Cómo se dibuja cada pieza (placa, protoboard, cables, resistencias, LEDs, DHT11, LCD, matriz y bocina) y lo que ocupa cada módulo (`CAJAS_MODULOS`) |
 | `widgets/ficha.py` | La tarjeta flotante de la ficha |
 | `widgets/geometria.py` | Cuentas sin Tkinter: curvas de los cables, degradados, encaje, zoom y vista previa |
 | `widgets/raster.py` | Pintar con Pillow: adaptador con la API del Canvas, mesa, LEDs con resplandor y cables resaltados |
@@ -94,6 +94,7 @@ la decisión no necesita la ventana para nada, en `dominio/`.
 | Un modo de LED nuevo | `MODOS`, `errores` y `brillo_en` en `dominio/leds.py`; `comando_led` en `dominio/protocolo.py`; el sketch; el simulador; la etiqueta en `ui/constantes.MODOS` y sus controles en `vistas/luces.py` |
 | Una orden nueva del protocolo | Función `comando_*` / `Paso` en `dominio/protocolo.py` (y `confirmar` si cambia el estado), el sketch y el simulador |
 | Un sensor nuevo | Su lectura en `dominio/protocolo.interpretar`, su `Sensor` en `SENSORES` de `dominio/placa.py` (con su `descripcion` para la ficha), el simulador, su dibujo en `widgets/protoboard.py` con la etiqueta `sel_<id>`, y una vista o tarjeta en `ui/vistas/` |
+| Un módulo nuevo (LCD, matriz, bocina…) | Su `Modulo` en `MODULOS` de `dominio/placa.py` (tipo, pines de la cabecera, `descripcion` y color), su dibujo y su caja en `widgets/dibujo_placa.py` (`CAJAS_MODULOS`), sus textos en `_MODULOS` de `ui/fichas.py` y, si el tipo es nuevo, su icono en `widgets/ficha.py`. La protoboard le da clic, halo, anillo, pines resaltados y ficha sola |
 | Un ajuste nuevo | Su fila con `_fila_ajuste` (título, explicación y control) en `vistas/configuracion.py`; si se recuerda, su clave y valor por defecto en `almacenamiento/preferencias.POR_DEFECTO` |
 | Una pestaña o panel nuevo | Un mixin en `ui/vistas/` (y otro en `ui/controladores/` si tiene lógica), añadido a la lista de bases de `App` |
 | Un widget nuevo | En el módulo de su familia dentro de `ui/widgets/` (o uno nuevo), heredando de `base.Lienzo` |

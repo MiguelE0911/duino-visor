@@ -2,8 +2,8 @@
 import pytest
 
 from duinovisor.dominio.leds import LedConfig
-from duinovisor.dominio.placa import DHT, LEDS
-from duinovisor.ui.fichas import FILAS, comportamiento_led, ficha_led, ficha_sensor, segundos
+from duinovisor.dominio.placa import BOCINA, DHT, LCD, LEDS, MATRIZ, MODULOS
+from duinovisor.ui.fichas import FILAS, comportamiento_led, ficha_led, ficha_modulo, ficha_sensor, segundos
 
 
 def test_segundos():
@@ -52,3 +52,26 @@ def test_ficha_del_sensor():
     assert dict(ficha_sensor(DHT, 2000, None, True).filas)["Ahora"] == "Esperando la primera lectura"
     assert "No responde" in dict(ficha_sensor(DHT, 2000, (None, None), True).filas)["Ahora"]
     assert "Sin conexión" in dict(ficha_sensor(DHT, None, None, False).filas)["Ahora"]
+
+
+@pytest.mark.parametrize("modulo", MODULOS, ids=lambda m: m.id)
+def test_ficha_de_cada_modulo(modulo):
+    f = ficha_modulo(modulo, True, (24.0, 50.0), 3)
+    filas = dict(f.filas)
+    assert tuple(filas) == FILAS and f.titulo == modulo.nombre and f.que_es == modulo.descripcion
+    assert f.tipo == modulo.tipo and f.color == modulo.color and f.subtitulo and f.accion and f.activo
+    assert all(filas.values())
+    for pin in modulo.pines:                                   # cada pin que usa aparece en «Conectado a»
+        assert pin in filas["Conectado a"]
+    sin = ficha_modulo(modulo, False)
+    assert "Sin conexión" in dict(sin.filas)["Ahora"] and not sin.activo and sin.nivel is None
+
+
+def test_ahora_de_la_pantalla_y_la_bocina():
+    assert dict(ficha_modulo(LCD, True, (24.04, 50.4)).filas)["Ahora"] == "Arriba debería verse «T:24.0C H:50%»"
+    assert "esperando" in dict(ficha_modulo(LCD, True, None).filas)["Ahora"]
+    assert "esperando" in dict(ficha_modulo(LCD, True, (None, None)).filas)["Ahora"]
+    b = ficha_modulo(BOCINA, True, volumen=4)
+    assert dict(b.filas)["Ahora"] == "Volumen 4 de 5" and b.nivel == 0.8
+    assert ficha_modulo(BOCINA, True, volumen=9).nivel == 1.0
+    assert "no avisa" in dict(ficha_modulo(MATRIZ, True).filas)["Ahora"]

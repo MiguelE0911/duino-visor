@@ -39,7 +39,35 @@ def dibujar_ficha(c, ficha, x0: float, x1: float, y_abajo: float, escala: float,
                       outline=T.mezclar(apagado, "#000000", 0.15), tags=t)
         c.create_oval(icx - rl * 0.55, icy - rl * 0.6, icx - rl * 0.05, icy - rl * 0.1, fill="#ffffff", outline="",
                       tags=t)
-    else:
+    elif ficha.tipo == "pantalla":                              # marco y dos renglones de letras
+        rect_redondo(c, icx - 12 * s, icy - 8 * s, icx + 12 * s, icy + 8 * s, 2.5 * s, fill=color, outline="",
+                     tags=t)
+        for k in range(2):
+            for j in range(5):
+                x, y = icx - 8.5 * s + j * 4.2 * s, icy - 4.5 * s + k * 5.5 * s
+                c.create_rectangle(x, y, x + 3 * s, y + 3.5 * s, fill=T.mezclar(color, "#ffffff", 0.55),
+                                   outline="", tags=t)
+    elif ficha.tipo == "matriz":                                # cuadrícula de puntos con una «X» encendida
+        rect_redondo(c, icx - 11 * s, icy - 11 * s, icx + 11 * s, icy + 11 * s, 3 * s, fill="#1e1e24",
+                     outline="", tags=t)
+        for k in range(4):
+            for j in range(4):
+                x, y = icx - 6.6 * s + j * 4.4 * s, icy - 6.6 * s + k * 4.4 * s
+                encendido = ficha.activo and (j == k or j == 3 - k)
+                relleno = color if encendido else T.mezclar("#1e1e24", color, 0.35)
+                c.create_oval(x - 1.5 * s, y - 1.5 * s, x + 1.5 * s, y + 1.5 * s, fill=relleno, outline="", tags=t)
+    elif ficha.tipo == "bocina":                                # cilindro con su agujero y ondas de sonido
+        rb = 8.5 * s
+        c.create_oval(icx - 4 * s - rb, icy - rb, icx - 4 * s + rb, icy + rb, fill="#26282c", outline=color,
+                      width=max(1, round(1.5 * s)), tags=t)
+        c.create_oval(icx - 5.8 * s, icy - 1.8 * s, icx - 2.2 * s, icy + 1.8 * s, fill="#0a0a0b", outline="",
+                      tags=t)
+        for k, rr in enumerate((6, 10)):
+            ro = rr * s
+            c.create_arc(icx + 3 * s - ro, icy - ro, icx + 3 * s + ro, icy + ro, start=-40, extent=80, style="arc",
+                         outline=color if ficha.activo or k == 0 else T.mezclar(T.SUPERFICIE, color, 0.45),
+                         width=max(1, round(1.6 * s)), tags=t)
+    else:                                                       # sensor: un chip con rejilla
         rect_redondo(c, icx - 9 * s, icy - 11 * s, icx + 9 * s, icy + 11 * s, 3 * s, fill=color, outline="", tags=t)
         for k in range(3):
             for j in range(2):
@@ -100,7 +128,7 @@ def dibujar_ficha(c, ficha, x0: float, x1: float, y_abajo: float, escala: float,
                                       font=(fuente, T.TAM_MINI, "bold"), tags=t))
         vx, ancho_v = tx + 12 * s, tw - 24 * s
         if i == n - 1:                                            # «Ahora»: punto de estado
-            punto = T.EXITO if ficha.activo and ficha.tipo == "sensor" else (color if ficha.activo else T.TEXTO_3)
+            punto = T.EXITO if ficha.activo and ficha.tipo != "led" else (color if ficha.activo else T.TEXTO_3)
             c.create_oval(vx, y + 28 * s, vx + 8 * s, y + 36 * s, fill=punto, outline="", tags=t)
             vx, ancho_v = vx + 14 * s, ancho_v - 14 * s
         v = c.create_text(vx, y + 24 * s, text=valor, anchor="nw", width=max(30, ancho_v), fill=T.TEXTO,

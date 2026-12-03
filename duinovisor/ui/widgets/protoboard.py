@@ -1,7 +1,9 @@
-"""Vista de protoboard: la placa Arduino 101, la protoboard, los LEDs del catálogo con su resistencia y el DHT11.
+"""Vista de protoboard: la placa Arduino 101, la protoboard, los LEDs del catálogo con su resistencia, el DHT11 y,
+a la derecha, la pantalla LCD, la matriz 8x8 y la bocina.
 
 Los LEDs brillan igual que los del Arduino (mismo espejo que el semáforo). Un clic en un LED lo elige para
-cambiar su comportamiento y un clic en el sensor lo marca; abajo flota la ficha del componente elegido.
+cambiar su comportamiento y un clic en el sensor o en un módulo lo marca; abajo flota la ficha del componente
+elegido.
 
 Navegación: rueda del ratón (zoom suave alrededor del puntero), arrastrar, barra de herramientas (−, %, +,
 ajustar y ficha), doble clic en un hueco para verlo todo y teclado (+, −, 0, flechas y Esc).
@@ -25,6 +27,7 @@ from duinovisor.dominio.leds import COLORES
 from duinovisor.dominio.placa import (
     DHT,
     LEDS,
+    MODULOS,
     PIN_BUZZER,
     PIN_DHT,
     PIN_MATRIZ_CLK,
@@ -32,6 +35,8 @@ from duinovisor.dominio.placa import (
     PIN_MATRIZ_DIN,
     PINES,
     RESISTENCIA_LED,
+    SENSORES,
+    modulo,
 )
 from duinovisor.ui import tema as T
 from duinovisor.ui.constantes import NOMBRE_LUZ
@@ -50,6 +55,7 @@ from duinovisor.ui.widgets.geometria import (
 )
 
 ESCENA = D.ESCENA
+CLAVES = (*COLORES, *(s.id for s in SENSORES), *(m.id for m in MODULOS))   # todo lo que se puede elegir
 COL_DHT = 24                                             # VCC, DATA y GND en 24, 25 y 26
 # Columna del ánodo de cada LED, de izquierda a derecha, repartidas antes del DHT11 (3 LEDs: 4, 11 y 18).
 _PASO_LED = min(7, (COL_DHT - 3) // max(1, len(LEDS)))
@@ -80,6 +86,14 @@ def orden_leds() -> list[str]:
     return [led.id for led in sorted(LEDS, key=lambda led: (led.columna, -led.pin))]
 
 
+def texto_pines(pines) -> str:
+    """("8",) -> «Pin 8»; ("11", "10", "12") -> «Pines 10, 11 y 12»; ("SDA", "SCL") -> «Pines SDA y SCL»."""
+    pines = sorted(pines, key=lambda n: (not n.isdigit(), int(n) if n.isdigit() else 0))   # los nombres, tal cual
+    if len(pines) == 1:
+        return f"Pin {pines[0]}"
+    return "Pines " + ", ".join(pines[:-1]) + f" y {pines[-1]}"
+
+
 class Protoboard(tk.Canvas):
     def __init__(self, master, ancho=560, alto=240, fuente="Helvetica", al_elegir=None, al_accion=None, fondo=None):
         self.S = T.ESCALA
@@ -103,7 +117,7 @@ class Protoboard(tk.Canvas):
         self._fuente, self.al_elegir, self.al_accion = fuente, al_elegir, al_accion
         self._brillos = {c: 0 for c in COLORES}
         self.seleccionado = None
-        self.componente = None            # id del sensor elegido; None = el LED elegido
+        self.componente = None            # id del sensor o módulo elegido; None = el LED elegido
         self._z, self._wh = 1.0, (1, 1)
         self._zoom, self._origen = 1.0, None          # None = centrado (sin zoom)
         self._centros, self._rutas = {}, {}
@@ -149,9 +163,9 @@ class Protoboard(tk.Canvas):
         self.seleccionado = color
         self._marcar_seleccion()
 
-    def ver_componente(self, id_sensor) -> None:
-        """Elige un sensor (su ficha y su anillo) o, con None, vuelve al LED elegido."""
-        self.componente = id_sensor
+    def ver_componente(self, id_componente) -> None:
+        """Elige un sensor o un módulo (su ficha y su anillo) o, con None, vuelve al LED elegido."""
+        self.componente = id_componente
         self._marcar_seleccion()
 
     def acercar(self) -> None:
@@ -407,9 +421,11 @@ class Protoboard(tk.Canvas):
             D.marcas(pd, c, cx, cy, r)
         xv, xg = D.col_x(COL_DHT), D.col_x(COL_DHT + 2)
         D.dht_marcas(pd, DHT.id, xv, xg)
-        for clave, (x, y) in self._pines.items():
+        for m in MODULOS:
+            D.modulo_marcas(pd, m.id)
+        for clave, x, y in self._pines:
             self._anillo_pin(pd, clave, x, y)
-        for clave in (*COLORES, DHT.id):
+        for clave in CLAVES:
             for prefijo in ("halo_", "anillo_", "pin_"):
                 self.addtag_withtag("dyn", f"{prefijo}{clave}")
 
@@ -499,7 +515,8 @@ class Protoboard(tk.Canvas):
                         (col_x(0), D.RIEL_POS)), D.COLOR_CABLE["5V"])
             D.cable(p, ((D.pin_x("GND", D.PINES_POTENCIA, D.HEADER_P) + 14, D.HEADER_P[1]), (366, 322),
                         (col_x(1), D.RIEL_NEG)), D.COLOR_CABLE["GND"])
-        self._centros, self._rutas, self._cables, self._pines, self._zonas = {}, {}, {}, {}, []
+        self._centros, self._rutas, self._cables, self._zonas = {}, {}, {}, []
+        self._pines = []                   # (componente, x, y) de cada pin de la cabecera que usa
         r = D.R_LED
         # LEDs
         for i, c in enumerate(orden_leds()):
@@ -507,7 +524,7 @@ class Protoboard(tk.Canvas):
             xa, xk = col_x(ca), col_x(ca + 1)
             tag = (f"sel_{c}",)
             px = D.pin_x(str(PINES[c]))
-            self._pines[c] = (px, D.HEADER_D[1])
+            self._pines.append((c, px, D.HEADER_D[1]))
             if pd is not None:
                 self._anillo_pin(pd, c, px, D.HEADER_D[1])
             puntos = ((px, D.HEADER_D[1]), ((px + xa) / 2, 6 + i * 4), (xa, fa[0]))
@@ -529,7 +546,7 @@ class Protoboard(tk.Canvas):
         xv, xd, xg = col_x(COL_DHT), col_x(COL_DHT + 1), col_x(COL_DHT + 2)
         tag = (f"sel_{DHT.id}",)
         px = D.pin_x(str(PIN_DHT))
-        self._pines[DHT.id] = (px, D.HEADER_D[1])
+        self._pines.append((DHT.id, px, D.HEADER_D[1]))
         if pd is not None:
             self._anillo_pin(pd, DHT.id, px, D.HEADER_D[1])
         puntos = ((px, D.HEADER_D[1]), ((px + xd) / 2, 2), (xd + 40, 40), (xd + 34, 180), (xd, fb[1]))
@@ -550,6 +567,15 @@ class Protoboard(tk.Canvas):
             D.modulo_matriz(p)
             D.modulo_bocina(p)
             D.cables_modulos(p, {"5V": col_x(28), "GND_LCD": col_x(27), "GND_MAT": col_x(26), "GND_BUZ": col_x(25), "5V_MAT": col_x(22)})
+        for m in MODULOS:
+            self._zonas.append((m.id, D.CAJAS_MODULOS[m.id]))
+            for nombre in m.pines:
+                x = dict(D.PINES_I2C)[nombre] if nombre in dict(D.PINES_I2C) else D.pin_x(nombre)
+                self._pines.append((m.id, x, D.HEADER_D[1]))
+                if pd is not None:
+                    self._anillo_pin(pd, m.id, x, D.HEADER_D[1])
+            if pd is not None and dibuja:
+                D.modulo_marcas(pd, m.id)
 
     def _pintar_led(self, c, forzar=False):
         b = self._brillos[c] / 255
@@ -570,14 +596,14 @@ class Protoboard(tk.Canvas):
 
     def _marcar_seleccion(self):
         elegido = self._clave_elegida()
-        for clave in (*COLORES, DHT.id):
+        for clave in CLAVES:
             self.itemconfigure(f"anillo_{clave}", state="normal" if clave == elegido else "hidden")
         self._resaltar(self._encima_comp)
 
     def _resaltar(self, encima):
         """Halo del componente bajo el puntero y la ruta de su cable hasta el pin (fuerte); la del elegido, suave."""
         elegido = self._clave_elegida()
-        for clave in (*COLORES, DHT.id):
+        for clave in CLAVES:
             self.itemconfigure(f"halo_{clave}", state="normal" if clave == encima else "hidden")
             if clave in (encima, elegido):
                 fuerte = clave == encima
@@ -718,7 +744,10 @@ class Protoboard(tk.Canvas):
     def _texto_ayuda(self, clave):
         if clave in COLORES:
             return NOMBRE_LUZ[clave], f"Pin {PINES[clave]} · resistencia {RESISTENCIA_LED} · clic para elegirla"
-        return f"Sensor {DHT.nombre}", f"Datos en el pin {PIN_DHT} · clic para ver su ficha"
+        if clave == DHT.id:
+            return f"Sensor {DHT.nombre}", f"Datos en el pin {PIN_DHT} · clic para ver su ficha"
+        m = modulo(clave)
+        return m.nombre, f"{texto_pines(m.pines)} · clic para ver su ficha"
 
     def _mostrar_ayuda(self, x, y, clave):
         self.delete("ayuda")
@@ -748,7 +777,7 @@ class Protoboard(tk.Canvas):
         caja = rect_redondo(self, px, py, px + ancho, py + alto, 10 * s, fill=T.SUPERFICIE, outline=T.BORDE,
                             tags=("ayuda",))
         self.tag_lower(caja, t1)
-        color = T.LED_BASE.get(clave, DHT.color)
+        color = T.LED_BASE[clave] if clave in T.LED_BASE else (DHT.color if clave == DHT.id else modulo(clave).color)
         rect_redondo(self, px + 7 * s, py + 10 * s, px + 10 * s, py + alto - 10 * s, 1.5 * s, fill=color,
                      outline="", tags=("ayuda",))
 
